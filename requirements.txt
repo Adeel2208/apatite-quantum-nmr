@@ -1,0 +1,14 @@
+# core
+qiskit==2.6.2
+qiskit-aer==0.18.4
+qiskit-ibm-runtime==0.52.1
+numpy==2.4.6
+scipy==1.17.1
+matplotlib==3.11.2
+pytest==9.2.0
+# data extraction from published vector figures
+pymupdf==2.2
+# figures and 3D renders (scripts/paper)
+SciencePlots==2.2.2
+cmcrameri==1.10
+pyvista==0.49.3
