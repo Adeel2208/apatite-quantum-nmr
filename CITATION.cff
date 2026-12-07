@@ -1,0 +1,32 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it and the data archive listed under references."
+title: "apatite-quantum-nmr: quantum simulation of solid-state 19F NMR in fluorapatite on IBM superconducting processors"
+type: software
+authors:
+  - family-names: Mukhtar
+    given-names: Adeel
+    affiliation: University of Engineering and Technology Lahore
+    orcid: "https://orcid.org/0009-0000-0568-573X"
+repository-code: "https://github.com/Adeel2208/apatite-quantum-nmr"
+license: MIT
+date-released: "2026-12-07"
+keywords:
+  - solid-state NMR
+  - free-induction decay
+  - fluorapatite
+  - quantum simulation
+  - superconducting qubits
+  - error mitigation
+references:
+  - type: dataset
+    title: "Data for \"Solid-state nuclear magnetic resonance of fluorapatite simulated on up to 149 superconducting qubits: Validation against experiment and limits of error mitigation\""
+    authors:
+      - family-names: Mukhtar
+        given-names: Adeel
+        affiliation: University of Engineering and Technology Lahore
+        orcid: "https://orcid.org/0009-0000-0568-573X"
+    doi: 10.5281/zenodo.24929365
+    publisher:
+      name: Zenodo
+    year: 2026
+    license: CC-BY-4.0
