@@ -1,5 +1,8 @@
 # apatite-quantum-nmr
 
+[![Data DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24929365.svg)](https://doi.org/10.5281/zenodo.24929365)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 Quantum simulation of solid-state <sup>19</sup>F NMR in fluorapatite, the fluoridated mineral of bone and tooth enamel, on IBM superconducting processors.
 
 The code maps the secular dipolar Hamiltonian of the fluorine columns in fluorapatite onto hardware-native circuits, estimates the infinite-temperature free-induction decay (FID) from random product states, applies error mitigation (Pauli twirling, dynamical decoupling, depth-matched echo correction, zero-noise extrapolation), and checks every hardware result against exact classical references and published experiments. Couplings come from the crystal structure, with no fitted parameters.
@@ -46,7 +49,24 @@ To run on IBM hardware, save your own IBM Quantum account with `QiskitRuntimeSer
 
 - `data/experimental/`: two published fluorapatite measurements and published simulations, recovered from the authors' vector figures by the included scripts (Engelsberg, Lowe & Carolan, Phys. Rev. B 7, 924 (1973), via arXiv:1911.00990; Bochkin, Fel'dman & Vasil'ev, Phys. Lett. A 383, 2993 (2019)). The scripts download the arXiv sources and check the extraction.
 - `data/structure/`: refined fluorapatite structure (Hughes, Cameron & Crowley, Am. Mineral. 74, 870 (1989)), Crystallography Open Database entry 9001232.
-- Raw hardware results (random-state signs, measurement samples, job metadata) will be released in a separate data archive together with the manuscript.
+- **Hardware results** are archived at Zenodo: [doi:10.5281/zenodo.24929365](https://doi.org/10.5281/zenodo.24929365) (148.5 MB, CC BY 4.0). The archive holds the 48 IBM Quantum runs (27 November to 1 December 2026, on ibm_kingston, ibm_marrakesh and ibm_fez) with random-state signs, measurement samples and job metadata, the analysed tables, the exact classical references and the analysis plan for the b·t = 3.6 test. Its own README describes every file, and `SHA256SUMS.txt` lets you verify them.
+
+## Reproducing the figures
+
+```bash
+# 1. download the data archive from Zenodo (md5 ed7e9f82d0df4c04d0ae56724000917e)
+curl -L -o apatite_qnmr_data_v1.zip "https://zenodo.org/records/24929365/files/apatite_qnmr_data_v1.zip?download=1"
+
+# 2. unpack it into its own folder, then copy the run files into results/
+unzip apatite_qnmr_data_v1.zip -d zenodo_data
+cp zenodo_data/results/* results/
+
+# 3. render the 3D panels (PyVista), then draw Figs. 1-6 into figures/paper/
+python scripts/paper/render_3d.py
+python scripts/paper/make_paper_figures.py
+```
+
+Unpack into a separate folder as shown: the archive has its own `README.md` at the top level. `zenodo_data/` and the zip are ignored by git. A single run loads with `numpy.load("results/<run>.npz", allow_pickle=True)`.
 
 ## Repository layout
 
@@ -59,9 +79,13 @@ scripts/paper/      figure generation and 3D renders (need the hardware data arc
 docs/               pre-registration of the b*t = 3.6 test
 ```
 
-## Status
+## Citation
 
-Results are being prepared for publication. A citation will be added here.
+The manuscript describing this work is in preparation for submission; its reference will be added here. Until then, please cite the data archive:
+
+> A. Mukhtar, Data for "Solid-state nuclear magnetic resonance of fluorapatite simulated on up to 149 superconducting qubits: Validation against experiment and limits of error mitigation", Zenodo (2026), [doi:10.5281/zenodo.24929365](https://doi.org/10.5281/zenodo.24929365).
+
+GitHub's "Cite this repository" button uses [CITATION.cff](CITATION.cff).
 
 ## License
 

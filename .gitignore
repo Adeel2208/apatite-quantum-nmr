@@ -18,3 +18,7 @@ figures/*
 
 # downloaded arXiv sources used by the extraction scripts
 data/experimental/raw/
+
+# the Zenodo data archive and its unpacked copy
+apatite_qnmr_data_v1.zip
+zenodo_data/

@@ -112,28 +112,51 @@ def fig1():
     ax.text(0.86, 0.36, r"$\mathbf{B}_0\parallel c$", transform=ax.transAxes, ha="left", va="center", fontsize=6.8)
     label(ax, "(a)", x=-0.06, y=1.0)
 
-    # (b) one chain: couplings and the environment field
+    # (b) one chain: couplings and the two environment sources (31P, neighbouring F chains) as static fields
     ax = fig.add_subplot(gs[1])
     xs = np.arange(6) * 1.0
+    ax.plot([-0.5, 5.5], [0, 0], color=BLUE, lw=0.6, alpha=0.35, zorder=1)            # the column axis
     for i, x in enumerate(xs):
         ax.add_patch(Circle((x, 0), 0.26, color=BLUE, zorder=3))
         up = i % 2 == 0
         ax.annotate("", xy=(x, 0.2 if up else -0.2), xytext=(x, -0.2 if up else 0.2),
                     arrowprops=dict(arrowstyle="-|>", lw=0.9, color="white", mutation_scale=7), zorder=4)
-    ax.annotate("", xy=(xs[2], 0.47), xytext=(xs[1], 0.47), arrowprops=dict(arrowstyle="<->", lw=0.7, color="k"))
-    ax.text((xs[1] + xs[2]) / 2, 0.7, r"$b_1$ (3.42 Å)", ha="center", fontsize=6.8)
+    ax.text(-0.5, 0.42, r"$^{19}$F column", fontsize=6.4, color=BLUE, ha="left")
+    ax.annotate("", xy=(xs[3] - 0.02, 0.62), xytext=(xs[2] + 0.02, 0.62),
+                arrowprops=dict(arrowstyle="<->", lw=0.7, color="k", shrinkA=0, shrinkB=0))
+    ax.text((xs[2] + xs[3]) / 2, 0.72, r"$b_1$ (3.42 Å)", ha="center", fontsize=6.6)
     ax.annotate("", xy=(xs[3] - 0.05, -0.4), xytext=(xs[1] + 0.05, -0.4),
                 arrowprops=dict(arrowstyle="<->", lw=0.7, color=GREY, connectionstyle="arc3,rad=0.35"))
-    ax.text(xs[2], -1.02, r"$b_1/8$", ha="center", fontsize=6.8, color=GREY)
-    for x, dy in ((3.6, 1.25), (4.6, -1.15), (0.4, 1.2)):
-        ax.add_patch(Circle((x, dy), 0.16, color=ORANGE, zorder=3))
-    ax.annotate("", xy=(xs[4] + 0.05, -0.3), xytext=(4.6, -1.0),
-                arrowprops=dict(arrowstyle="-|>", lw=0.7, color=ORANGE, linestyle=(0, (2, 1.5))))
-    ax.text(5.5, -1.5, r"$^{31}$P: field $h_j I^z_j$", ha="right", fontsize=6.6, color=ORANGE)
-    ax.text(2.5, -2.25, r"$H=\sum_{i<j} b_{ij}(2I^z_iI^z_j-I^x_iI^x_j-I^y_iI^y_j)+\sum_j h_jI^z_j$",
-            fontsize=6.4, ha="center")
-    ax.set_xlim(-0.55, 5.55); ax.set_ylim(-2.55, 1.75); ax.set_aspect("equal"); ax.axis("off")
-    label(ax, "(b)", x=-0.02, y=1.02)
+    ax.text(xs[2], -1.02, r"$b_1/8$", ha="center", fontsize=6.6, color=GREY)
+    # neighbouring chain (9.37 Å away), drawn faint
+    for x in np.arange(6) + 0.5:
+        if x < 5.5:
+            ax.add_patch(Circle((x, 1.75), 0.15, color=GREEN, alpha=0.55, zorder=3, lw=0))
+    ax.plot([0.0, 5.0], [1.75, 1.75], color=GREEN, lw=0.6, alpha=0.3, zorder=1)
+    ax.text(5.55, 1.75, "other F\nchains", fontsize=6.0, color=GREEN, ha="left", va="center", linespacing=0.95)
+    ax.annotate("", xy=(xs[4] + 0.04, 0.3), xytext=(4.5, 1.58),
+                arrowprops=dict(arrowstyle="-|>", lw=0.7, color=GREEN, linestyle=(0, (2, 1.5)), mutation_scale=7))
+    # 31P (triangles, as in Fig. 3a)
+    for x, y in ((4.3, -1.2), (5.3, -1.05)):
+        ax.plot(x, y, "^", ms=5.5, color=ORANGE, zorder=3)
+    ax.annotate("", xy=(xs[5] - 0.03, -0.3), xytext=(5.27, -0.92),
+                arrowprops=dict(arrowstyle="-|>", lw=0.7, color=ORANGE, linestyle=(0, (2, 1.5)), mutation_scale=7))
+    ax.text(5.6, -1.12, r"$^{31}$P", fontsize=6.4, color=ORANGE, ha="left", va="center")
+    # field direction
+    ax.annotate("", xy=(0.45, -0.75), xytext=(-0.45, -0.75),
+                arrowprops=dict(arrowstyle="-|>", lw=0.8, color="k", mutation_scale=7))
+    ax.text(0.0, -1.0, r"$c\parallel\mathbf{B}_0$", fontsize=6.2, ha="center", va="top")
+    # Hamiltonian: chain term in black, environment term in the environment colour
+    t1 = ax.text(-0.45, -1.95, r"$H=\sum_{i<j} b_{ij}(2I^z_iI^z_j-I^x_iI^x_j-I^y_iI^y_j)$", fontsize=6.4,
+                 ha="left", va="baseline")
+    t2 = ax.annotate(r"$\,+\sum_j h_jI^z_j$", xy=(1, 0), xycoords=t1, va="bottom", ha="left", fontsize=6.4,
+                     color=VERM)
+    ax.annotate("chain: exact 3-CZ gates", xy=(0.5, 0), xycoords=t1, xytext=(0, -9), textcoords="offset points",
+                fontsize=6.0, color="0.3", ha="center", va="top")
+    ax.annotate("environment:\nvirtual $R_z$", xy=(0.6, 0), xycoords=t2, xytext=(0, -9), textcoords="offset points",
+                fontsize=6.0, color=VERM, ha="center", va="top", linespacing=0.95)
+    ax.set_xlim(-0.55, 6.1); ax.set_ylim(-3.05, 2.05); ax.set_aspect("equal"); ax.axis("off")
+    label(ax, "(b)", x=-0.02, y=1.0)
 
     save(fig, "fig1_system")
 
@@ -175,14 +198,14 @@ def fig2():
     zm = (m1["G_corr"] - m1["G_circuit_N20"]) / m1["G_corr_err"]
     zx = (xy["S_corr"] - xy["S_exact"]) / xy["S_corr_err"]
     ax.axhspan(-2, 2, color="0.93", zorder=0)
+    ax.text(6.3, 2.12, r"$\pm2\sigma$", fontsize=6, color=GREY, ha="right", va="bottom")
     ax.plot(xy["bt"], zx, "s", ms=3, color=SKY, label="flip-flop")
     ax.plot(k1["bt"], zk, "s", ms=3, color=BLUE, label="dipolar, kingston")
     ax.plot(m1["bt"] + 0.05, zm, "D", ms=2.8, color=ORANGE, label="dipolar, marrakesh")
     ax.axhline(0, color="k", lw=0.6)
-    ax.set_ylim(-4.5, 4.5); ax.set_xlim(0, 6.4); ax.set_xticks([0, 2, 4, 6]); ax.set_xlabel(r"$b\,t$"); ax.set_ylabel(r"(hardware $-$ exact)/$\sigma$")
-    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, handlelength=0.8, handletextpad=0.2,
-              columnspacing=0.6, fontsize=5.8)
-    label(ax, "(c)", x=-0.3, y=1.16)
+    ax.set_ylim(-4.6, 4.6); ax.set_xlim(0, 6.4); ax.set_xticks([0, 2, 4, 6]); ax.set_xlabel(r"$b\,t$"); ax.set_ylabel(r"(hardware $-$ exact)/$\sigma$")
+    ax.legend(loc="lower right", handlelength=0.8, handletextpad=0.3, fontsize=5.8, borderaxespad=0.2)
+    label(ax, "(c)", x=-0.3)
     save(fig, "fig2_validation_1d")
 
 
@@ -262,9 +285,14 @@ def fig4():
         i = int(np.argmin(abs(bt - 0.9)))
         fr.append(f); hw.append(d["G_corr"][i]); he.append(d["G_corr_err"][i]); ex.append(d["G_circuit_N20"][i])
     axs[0].axvline(0.9, color=GREY, lw=0.6, ls=":")
+    axs[0].text(0.87, -0.22, "cut in (b)", fontsize=6, color=GREY, ha="right", va="center")
     axs[0].axhline(0, color="0.85", lw=0.6, zorder=0)
     axs[0].set_xlabel(r"$b\,t$"); axs[0].set_ylabel(r"$^{19}$F signal")
-    axs[0].legend(loc="upper right", ncol=2, handlelength=1)
+    from matplotlib.lines import Line2D
+    h, l = axs[0].get_legend_handles_labels()
+    h += [Line2D([], [], color="0.3", lw=0.9), Line2D([], [], color="0.3", marker="s", ms=3, ls="")]
+    l += ["exact circuit", "hardware"]
+    axs[0].legend(h, l, loc="upper right", ncol=2, handlelength=1.1, columnspacing=0.8)
     label(axs[0], "(a)", x=-0.17)
     ax = axs[1]
     ax.plot(np.array(fr) * 100, ex, "-", color="k", lw=0.9, label="exact, same column")
@@ -327,6 +355,8 @@ def fig5():
         ax.plot(np.r_[0, lat["bt"]], np.r_[1, lat[f"G_patch_N{m}"]], "-", color=c, lw=0.9, label=f"exact, {m} qubits")
     ax.errorbar(lat["bt"], lat["G_corr"], lat["G_corr_err"], fmt="s", ms=3, color=BLUE, lw=0.8, label="hardware (echo only)")
     ax.axvspan(2.2, 3.75, color="#fdebd0", zorder=0)
+    ax.text(2.975, -0.27, "patches\nunconverged", fontsize=5.6, color="#a0522d", ha="center", va="bottom",
+            linespacing=0.95)
     ax.axhline(0, color="0.85", lw=0.6, zorder=0)
     ax.set_xlim(0, 3.75); ax.set_ylim(-0.3, 1.02)
     ax.set_xlabel(r"$b\,t$"); ax.set_ylabel("bulk signal")
@@ -335,16 +365,20 @@ def fig5():
 
     ax = axs[2]
     sysn = env["system"].astype(str)
-    for name, short, mk, col in (("1D chain", "1D, 100 qubits", "o", BLUE), ("2D lattice", "2D, 149 qubits", "s", VERM)):
+    for name, short, mk, col in (("1D chain", "1D chain", "o", BLUE), ("2D lattice", "2D lattice", "s", VERM)):
         s = np.array([name in v for v in sysn])
         ax.plot(env["echo_fidelity"][s], env["rms_shell_deviation"][s], mk, ms=4, color=col, label=short)
         for x, y, b in zip(env["echo_fidelity"][s], env["rms_shell_deviation"][s], env["bt"][s]):
-            ax.annotate(f"{b:.1f}", (x, y), xytext=(3, 2), textcoords="offset points", fontsize=5.5, color=col)
+            off = (-4, 4) if (short == "1D chain" and abs(b - 4.0) < 1e-6) else (3, 2)
+            ax.annotate(f"{b:.1f}", (x, y), xytext=off, textcoords="offset points", fontsize=5.5, color=col,
+                        ha="right" if off[0] < 0 else "left")
     ax.axvspan(0.15, 0.5, color="0.92", zorder=0)
     ax.text(0.325, 0.002, "unreliable", ha="center", fontsize=6.5, color=GREY)
+    ax.axvline(0.6, color="k", lw=0.6, ls=":", zorder=0)
+    ax.text(0.615, 0.0555, r"reliable, $F\gtrsim0.6$", fontsize=5.8, ha="left", va="top")
     ax.set_xlim(0.15, 0.95); ax.set_ylim(0, 0.058)
     ax.set_xlabel("echo fidelity (signal surviving)"); ax.set_ylabel("RMS error per distance shell")
-    ax.legend(loc="upper right", handlelength=1, fontsize=6.2)
+    ax.legend(loc="upper right", bbox_to_anchor=(1.03, 0.78), handlelength=1, handletextpad=0.3, fontsize=6.2)
     label(ax, "(c)", x=-0.27)
     save(fig, "fig5_lattice_2d")
     if not ok:
@@ -354,7 +388,7 @@ def fig5():
 # ---------------------------------------------------------------- Fig. 6: zero-noise extrapolation and pre-registration
 def fig6():
     z = csv(R / "zne_shells.csv")
-    fig, axs = plt.subplots(1, 3, figsize=(W2, 2.35), gridspec_kw=dict(width_ratios=[1.0, 1.15, 0.95], wspace=0.55))
+    fig, axs = plt.subplots(1, 3, figsize=(W2, 2.35), gridspec_kw=dict(width_ratios=[1.0, 1.15, 0.95], wspace=0.75))
 
     ax = axs[0]
     ex = z["exact"]
@@ -379,20 +413,33 @@ def fig6():
     rms = np.array([[0.028, 0.010, 0.080, 0.011],
                     [0.022, 0.023, 0.042, 0.011],
                     [0.020, 0.010, 0.057, np.nan]])
-    im = ax.imshow(np.log10(np.nan_to_num(chi, nan=30)), cmap=cmc.vik, vmin=-1.1, vmax=1.1, aspect="auto")
+    cmap = cmc.vik.copy(); cmap.set_bad("0.94")
+    im = ax.imshow(np.ma.masked_invalid(np.log10(chi)), cmap=cmap, vmin=-1.1, vmax=1.1, aspect="auto")
     for i in range(3):
         for j in range(4):
-            txt = "undef." if np.isnan(chi[i, j]) else f"{chi[i, j]:.2f}\n{rms[i, j]:.3f}"
-            v = np.log10(np.nan_to_num(chi[i, j], nan=30))
-            ax.text(j, i, txt, ha="center", va="center", fontsize=6.2, color="white" if abs(v) > 0.65 else "k")
-    for (i, j, note) in ((0, 1, "selected"), (1, 1, "pre-reg."), (2, 3, "pre-reg.")):
-        ax.add_patch(Rectangle((j - 0.5, i - 0.5), 1, 1, fill=False, lw=1.6, ec="k"))
+            if np.isnan(chi[i, j]):
+                ax.add_patch(Rectangle((j - 0.5, i - 0.5), 1, 1, fill=False, hatch="////", ec="0.75", lw=0))
+                ax.text(j, i, "sign\nchange", ha="center", va="center", fontsize=5.8, color="0.25",
+                        bbox=dict(fc="0.94", ec="none", pad=0.6))
+                continue
+            v = np.log10(chi[i, j])
+            ax.text(j, i, f"{chi[i, j]:.2f}\n{rms[i, j]:.3f}", ha="center", va="center", fontsize=6.2,
+                    color="white" if abs(v) > 0.65 else "k")
+    for (i, j) in ((0, 1), (1, 1), (2, 3)):       # methods fixed before the data were analysed
+        ax.add_patch(Rectangle((j - 0.47, i - 0.47), 0.94, 0.94, fill=False, lw=1.5, ec="k"))
     ax.set_xticks(range(4)); ax.set_xticklabels(methods, fontsize=6.8)
     ax.set_yticks(range(3)); ax.set_yticklabels([f"$b t$ = {t}" for t in times], fontsize=6.8)
     ax.tick_params(length=0)
     for s in ax.spines.values():
         s.set_visible(False)
-    ax.set_title(r"$\chi^2$/point and RMS per extrapolation", fontsize=7.2)
+    ax.set_title(r"$\chi^2$/point (top), RMS (bottom)", fontsize=7.0)
+    ax.text(0.5, -0.12, "boxed: method fixed in advance", transform=ax.transAxes, ha="center", va="top",
+            fontsize=5.9)
+    cax = ax.inset_axes([1.03, 0.0, 0.045, 1.0])
+    cb = fig.colorbar(im, cax=cax, ticks=[-1, 0, 1])
+    cb.ax.set_yticklabels(["0.1", "1", "10"], fontsize=6); cb.ax.tick_params(length=2, width=0.5)
+    cb.outline.set_linewidth(0.5)
+    cb.set_label(r"$\chi^2$/point", fontsize=6.4, labelpad=1)
     label(ax, "(b)", x=-0.3)
 
     ax = axs[2]
