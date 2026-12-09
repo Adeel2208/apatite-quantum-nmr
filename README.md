@@ -83,7 +83,7 @@ docs/               pre-registration of the b*t = 3.6 test
 
 The manuscript describing this work is in preparation for submission; its reference will be added here. Until then, please cite the data archive:
 
-> A. Mukhtar, Data for "Solid-state nuclear magnetic resonance of fluorapatite simulated on up to 149 superconducting qubits: Validation against experiment and limits of error mitigation", Zenodo (2026), [doi:10.5281/zenodo.24929365](https://doi.org/10.5281/zenodo.24929365).
+> A. Mukhtar, Data for "Solid-state NMR of fluorapatite on up to 149 superconducting qubits and the limits of error mitigation", Zenodo (2026), [doi:10.5281/zenodo.24929365](https://doi.org/10.5281/zenodo.24929365).
 
 GitHub's "Cite this repository" button uses [CITATION.cff](CITATION.cff).
 
