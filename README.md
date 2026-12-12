@@ -14,7 +14,7 @@ The code maps the secular dipolar Hamiltonian of the fluorine columns in fluorap
 - **Estimator** (`estimators.py`): light-cone-restricted infinite-temperature estimator with per-state error bars; echo fidelity; shell decomposition.
 - **Hardware runs** (`run_experiment.py`, `backends.py`): IBM Runtime `SamplerV2`, layouts from live calibration data, explicit twirling settings, CZ folding for zero-noise extrapolation, job submission and retrieval.
 - **Classical references**: sector exact diagonalization (`exact_chain.py`), free fermions (`free_fermion.py`), dynamical typicality on the identical gate list up to 26 spins (`typicality.py`), Pauli propagation (`pauli_prop.py`) and matrix-product states (`tn_baseline.py`).
-- **Analysis**: one-dimensional comparisons (`compare.py`), two-dimensional lattice and shell tests (`analyse_lattice.py`, `shell_analysis.py`, `shell_convergence.py`), multi-level zero-noise extrapolation with pre-registered method selection (`zne_analysis.py`), and the environment A/B test (`env_reference.py`, `env_ab_analysis.py`).
+- **Analysis**: one-dimensional comparisons (`compare.py`), two-dimensional lattice and shell tests (`analyse_lattice.py`, `shell_analysis.py`, `shell_convergence.py`), multi-level zero-noise extrapolation with pre-registered method selection (`zne_analysis.py`), a bootstrap robustness check of every extrapolation test (`zne_robustness.py`: correlated shell errors, echo-fidelity error, significance of the gain over echo correction, echo-calibrated noise levels), and the environment A/B test (`env_reference.py`, `env_ab_analysis.py`).
 
 ## Installation
 
@@ -64,6 +64,9 @@ cp zenodo_data/results/* results/
 # 3. render the 3D panels (PyVista), then draw Figs. 1-6 into figures/paper/
 python scripts/paper/render_3d.py
 python scripts/paper/make_paper_figures.py
+
+# 4. robustness of the zero-noise-extrapolation tests (bootstrap, ~2 min; uses only the archived exact references)
+python -m apatite_fid.zne_robustness      # writes results/zne_robustness.csv
 ```
 
 Unpack into a separate folder as shown: the archive has its own `README.md` at the top level. `zenodo_data/` and the zip are ignored by git. A single run loads with `numpy.load("results/<run>.npz", allow_pickle=True)`.
