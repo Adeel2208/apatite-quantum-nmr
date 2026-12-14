@@ -2,7 +2,8 @@
 
 Every panel is drawn from the result files in results/ and data/experimental/; nothing is typed in by hand except
 the chi^2 summary of Fig. 6(b), which is copied from the outputs of apatite_fid/zne_analysis.py for the
-b*t = 2.0, 3.0 and 3.6 runs.
+b*t = 2.0, 3.0 and 3.6 runs. The exact 100-spin references of the 1D runs are read from results/si_refs1d.csv
+(python -m apatite_fid.si_checks refs1d, then compare1d).
 
   python scripts/paper/make_paper_figures.py      (run from the project root)
 Writes figures/paper/fig*.pdf (vector, for LaTeX) and .png (preview).
@@ -90,6 +91,14 @@ def one(pattern):
     return hits[0]
 
 
+def ref100(run, bt):
+    """Exact 100-spin reference of a 1D run (site-resolved assembly, results/si_refs1d.csv) at the sampled bt."""
+    r = csv(R / "si_refs1d.csv")
+    m = r["run"] == run
+    table = {round(float(b), 2): v for b, v in zip(r["bt"][m], r["ref_100"][m])}
+    return np.array([table[round(float(b), 2)] for b in bt])
+
+
 eng = csv(D / "fluorapatite_fid_engelsberg1973.csv")
 mp = csv(D / "fluorapatite_multipulse_1910.10574.csv")
 
@@ -166,6 +175,7 @@ def fig2():
     xy = csv(one("*xy100_multipulse.csv"))
     k1 = csv(one("*ibm_kingston_n100_dipolar100_range2.csv"))
     m1 = csv(one("*ibm_marrakesh_n100_dipolar100_range2_repeat.csv"))
+    k1["ref"], m1["ref"] = ref100("dipolar kingston", k1["bt"]), ref100("dipolar marrakesh", m1["bt"])
     fig, axs = plt.subplots(1, 3, figsize=(W2, 2.3), gridspec_kw=dict(width_ratios=[1.15, 1.15, 0.8], wspace=0.34))
 
     ax = axs[0]
@@ -184,7 +194,7 @@ def fig2():
 
     ax = axs[1]
     ax.plot(eng["t_us"], eng["G"], ".", ms=2, color=EXP, alpha=0.6, label="experiment (1973)")
-    ax.plot(np.r_[0, k1["t_us"]], np.r_[1, k1["G_circuit_N20"]], "-", color="k", lw=0.9, label="exact circuit")
+    ax.plot(np.r_[0, k1["t_us"]], np.r_[1, k1["ref"]], "-", color="k", lw=0.9, label="exact circuit, 100 spins")
     ax.errorbar(k1["t_us"], k1["G_corr"], k1["G_corr_err"], fmt="s", ms=3.2, color=BLUE, lw=0.8, label="ibm_kingston")
     ax.errorbar(m1["t_us"] + 2, m1["G_corr"], m1["G_corr_err"], fmt="D", ms=3.0, color=ORANGE, lw=0.8, label="ibm_marrakesh")
     ax.axhline(0, color="0.85", lw=0.6, zorder=0)
@@ -194,8 +204,8 @@ def fig2():
     label(ax, "(b)")
 
     ax = axs[2]
-    zk = (k1["G_corr"] - k1["G_circuit_N20"]) / k1["G_corr_err"]
-    zm = (m1["G_corr"] - m1["G_circuit_N20"]) / m1["G_corr_err"]
+    zk = (k1["G_corr"] - k1["ref"]) / k1["G_corr_err"]
+    zm = (m1["G_corr"] - m1["ref"]) / m1["G_corr_err"]
     zx = (xy["S_corr"] - xy["S_exact"]) / xy["S_corr_err"]
     ax.axhspan(-2, 2, color="0.93", zorder=0)
     ax.text(6.3, 2.12, r"$\pm2\sigma$", fontsize=6, color=GREY, ha="right", va="bottom")
@@ -203,7 +213,7 @@ def fig2():
     ax.plot(k1["bt"], zk, "s", ms=3, color=BLUE, label="dipolar, kingston")
     ax.plot(m1["bt"] + 0.05, zm, "D", ms=2.8, color=ORANGE, label="dipolar, marrakesh")
     ax.axhline(0, color="k", lw=0.6)
-    ax.set_ylim(-4.6, 4.6); ax.set_xlim(0, 6.4); ax.set_xticks([0, 2, 4, 6]); ax.set_xlabel(r"$b\,t$"); ax.set_ylabel(r"(hardware $-$ exact)/$\sigma$")
+    ax.set_ylim(-9.0, 5.4); ax.set_xlim(0, 6.4); ax.set_xticks([0, 2, 4, 6]); ax.set_xlabel(r"$b\,t$"); ax.set_ylabel(r"(hardware $-$ exact)/$\sigma$")
     ax.legend(loc="lower right", handlelength=0.8, handletextpad=0.3, fontsize=5.8, borderaxespad=0.2)
     label(ax, "(c)", x=-0.3)
     save(fig, "fig2_validation_1d")
@@ -212,6 +222,8 @@ def fig2():
 # ---------------------------------------------------------------- Fig. 3: the 3D environment
 def fig3():
     ab = csv(R / "env_ab.csv")
+    ab["exact_chain"], ab["exact_env"] = ref100("A kingston", ab["bt"]), ref100("B kingston", ab["bt"])
+    ab["shift_exact"] = ab["exact_env"] - ab["exact_chain"]
     fig, axs = plt.subplots(1, 3, figsize=(W2, 2.3), gridspec_kw=dict(width_ratios=[0.9, 1.3, 0.85], wspace=0.36))
 
     ax = axs[0]
@@ -273,17 +285,19 @@ def fig3():
 
 # ---------------------------------------------------------------- Fig. 4: fluoride fingerprint
 def fig4():
-    runs = [(1.00, "*ibm_kingston_n100_dipolar100_range2.csv", BLUE), (0.75, "*fluoridated75.csv", ORANGE),
-            (0.50, "*fluoridated50.csv", GREEN), (0.25, "*fluoridated25.csv", VERM)]
+    runs = [(1.00, "*ibm_kingston_n100_dipolar100_range2.csv", BLUE, "dipolar kingston"),
+            (0.75, "*fluoridated75.csv", ORANGE, "fluoridated75"), (0.50, "*fluoridated50.csv", GREEN, "fluoridated50"),
+            (0.25, "*fluoridated25.csv", VERM, "fluoridated25")]
     fig, axs = plt.subplots(2, 1, figsize=(W1, 3.9), gridspec_kw=dict(height_ratios=[1.35, 1], hspace=0.42))
     fr, hw, he, ex = [], [], [], []
-    for f, pat, col in runs:
+    for f, pat, col, run in runs:
         d = csv(one(pat))
         bt = d["bt"]
-        axs[0].plot(np.r_[0, bt], np.r_[1, d["G_circuit_N20"]], "-", color=col, lw=0.9)
+        d["ref"] = ref100(run, bt)
+        axs[0].plot(np.r_[0, bt], np.r_[1, d["ref"]], "-", color=col, lw=0.9)
         axs[0].errorbar(bt, d["G_corr"], d["G_corr_err"], fmt="s", ms=3, color=col, lw=0.7, label=f"{f:.0%} F")
         i = int(np.argmin(abs(bt - 0.9)))
-        fr.append(f); hw.append(d["G_corr"][i]); he.append(d["G_corr_err"][i]); ex.append(d["G_circuit_N20"][i])
+        fr.append(f); hw.append(d["G_corr"][i]); he.append(d["G_corr_err"][i]); ex.append(d["ref"][i])
     axs[0].axvline(0.9, color=GREY, lw=0.6, ls=":")
     axs[0].text(0.87, -0.22, "cut in (b)", fontsize=6, color=GREY, ha="right", va="center")
     axs[0].axhline(0, color="0.85", lw=0.6, zorder=0)
@@ -419,16 +433,16 @@ def fig6():
         for j in range(4):
             if np.isnan(chi[i, j]):
                 ax.add_patch(Rectangle((j - 0.5, i - 0.5), 1, 1, fill=False, hatch="////", ec="0.75", lw=0))
-                ax.text(j, i, "sign\nchange", ha="center", va="center", fontsize=5.8, color="0.25",
+                ax.text(j, i, "sign\nchange", ha="center", va="center", fontsize=6.4, color="0.25",
                         bbox=dict(fc="0.94", ec="none", pad=0.6))
                 continue
             v = np.log10(chi[i, j])
-            ax.text(j, i, f"{chi[i, j]:.2f}\n{rms[i, j]:.3f}", ha="center", va="center", fontsize=6.2,
+            ax.text(j, i, f"{chi[i, j]:.2f}\n{rms[i, j]:.3f}", ha="center", va="center", fontsize=7.0,
                     color="white" if abs(v) > 0.65 else "k")
     for (i, j) in ((0, 1), (1, 1), (2, 3)):       # methods fixed before the data were analysed
         ax.add_patch(Rectangle((j - 0.47, i - 0.47), 0.94, 0.94, fill=False, lw=1.5, ec="k"))
-    ax.set_xticks(range(4)); ax.set_xticklabels(methods, fontsize=6.8)
-    ax.set_yticks(range(3)); ax.set_yticklabels([f"$b t$ = {t}" for t in times], fontsize=6.8)
+    ax.set_xticks(range(4)); ax.set_xticklabels(methods, fontsize=7.4)
+    ax.set_yticks(range(3)); ax.set_yticklabels([f"$b t$ = {t}" for t in times], fontsize=7.4)
     ax.tick_params(length=0)
     for s in ax.spines.values():
         s.set_visible(False)
@@ -450,7 +464,7 @@ def fig6():
                                ([0.341, 0.124, np.nan], r"$b t$=2.4, 8 steps", "D", GREY)):
         ax.plot(lam, vals, mk + "-", ms=3.5, color=col, lw=0.9, label=lab)
     ax.axhline(0.6, color="k", lw=0.6, ls=":")
-    ax.text(2.95, 0.62, "echo-only reliable", fontsize=6, ha="right")
+    ax.text(2.95, 0.62, "shell errors $\\leq$0.02 above (2D)", fontsize=6, ha="right")
     ax.set_yscale("log"); ax.set_ylim(0.05, 0.8)
     from matplotlib.ticker import FixedLocator, FixedFormatter, NullLocator
     tk = [0.06, 0.1, 0.2, 0.4, 0.6]
