@@ -20,6 +20,8 @@ def f(v, d=3, sign=False):
     v = float(v)
     if not np.isfinite(v):
         return "--"
+    if abs(v) < 0.5 * 10 ** -d:          # zero is printed unsigned, never "-0.000"
+        return f"{0:.{d}f}"
     s = f"{v:+.{d}f}" if sign else f"{v:.{d}f}"
     return s.replace("-", "$-$")
 
@@ -155,9 +157,30 @@ out.append(table("tab:s_compile", "\\textbf{Bound on a shift caused by the extra
                  "would result if the echo correction removed none of the extra damping, against the measured "
                  "shift (K: ibm\\_kingston, M: ibm\\_marrakesh).", "ccccccc", b))
 
-(ROOT / "figures" / "paper").mkdir(parents=True, exist_ok=True)
+ctrl = {}
+if (R / "si_control.csv").exists():      # needs the compilation-control runs (Zenodo version 2)
+    for r in rows("si_control"):
+        ctrl.setdefault(r["comparison"], []).append(r)
+CA, BC, BA = ("compilation control, C - A (exact 0)", "shift kingston, B - C (same compilation)",
+              "shift kingston, same day")
+b = ("$bt$ & time ($\\mu$s) & C$-$A & B$-$C & B$-$A & exact shift \\\\\n\\midrule\n")
+for ca, bc, ba in zip(ctrl.get(CA, []), ctrl.get(BC, []), ctrl.get(BA, [])):
+    cell = lambda r: f"{f(r['hw'], 3, True)}({float(r['hw_err']) * 1e3:.0f})"
+    b += (f"{float(ca['bt']):.1f} & {float(ca['t_us']):.0f} & {cell(ca)} & {cell(bc)} & {cell(ba)} & "
+          f"{f(ba['exact'], 3, True)} \\\\\n")
+if ctrl:
+    out.append(table("tab:s_control", "\\textbf{Compilation control on ibm\\_kingston.} Three runs on one day on the "
+                   "qubits, random states and environment draws of the A/B test: chain only (A), chain with "
+                   "environment (B), and the environment circuit with every field bound to zero (C), which has the "
+                   "compilation and two-qubit gates of B and the physics of A. Differences of echo-corrected signals, "
+                   "standard errors in units of $10^{-3}$ (independent-run errors; pairing by random state lowers "
+                   "them by 5--10\\%). C$-$A tests for a shift caused by compilation (exact value 0); B$-$C isolates "
+                   "the physical environment at identical compilation.", "cccccc", b))
+
 SECTION = {"tab:s_flipflop": 1, "tab:s_cone": 1, "tab:s_chain": 2, "tab:s_refs1d": 2, "tab:s_shells": 3,
-           "tab:s_zne": 4, "tab:s_loro": 4, "tab:s_sampling": 5, "tab:s_env": 6, "tab:s_compile": 6}
+           "tab:s_zne": 4, "tab:s_loro": 4, "tab:s_sampling": 5, "tab:s_env": 6, "tab:s_compile": 6,
+           "tab:s_control": 6}
+(ROOT / "figures" / "paper").mkdir(parents=True, exist_ok=True)
 for sec in range(1, 7):
     text = "".join(t for t in out if SECTION[t.split("\\label{")[1].split("}")[0]] == sec)
     (ROOT / "figures" / "paper" / f"si_tables_s{sec}.tex").write_text(text, encoding="utf-8")

@@ -20,7 +20,8 @@ quantum hardware.
                                                  1973 measurement, for coupling range 1, 2 and all pairs
 
 Each command writes results/si_<command>.csv (refs1d: results/si_refs1d_cache.npz; compare1d also
-results/si_refs1d.csv).
+results/si_refs1d.csv and, once the compilation-control runs *_env100_{zero,none,PF}_C.npz are present,
+results/si_control.csv).
 """
 import argparse
 import csv
@@ -693,7 +694,10 @@ def compare1d():
         out.append(["env_reference", f"{0.6 * (k + 1):.1f}", "", gA[k], gB[k], gB[k] - gA[k]])
     pairs = [("A kingston", "*_env100_none_collab3.npz"), ("B kingston", "*_env100_PF_mine.npz"),
              ("A marrakesh", "*_env100m_none_collab4.npz"), ("B marrakesh", "*_env100m_PF_collab.npz"),
-             ("B kingston (repeat)", "*_env100_PF_rev.npz"), ("C kingston (fields 0)", "*_env100_zero_rev.npz")]
+             # control run of 2026-12-15 (ibm_kingston, same qubits, seed and states as A/B kingston): C is the
+             # environment circuit with every field bound to zero, run beside same-day repeats of A and B
+             ("A kingston (same day)", "*_env100_none_C.npz"), ("B kingston (same day)", "*_env100_PF_C.npz"),
+             ("C kingston (fields 0)", "*_env100_zero_C.npz")]
     hwe = {}
     for label, pat in pairs:
         f = glob.glob("results/" + pat)
@@ -713,18 +717,29 @@ def compare1d():
             rows_ref.append([label, hwe[label][k]["bt"], hwe[label][k]["all"][0], hwe[label][k]["all"][1],
                              hwe[label][k]["old"], ref[k - 1], hwe[label][k]["bulk"][0], hwe[label][k]["bulk"][1],
                              (gBb if label.startswith("B") else gAb)[k - 1], hwe[label][k]["exp"]])
-    for a, b, lab in (("A kingston", "B kingston", "shift kingston"), ("A marrakesh", "B marrakesh", "shift marrakesh"),
-                      ("C kingston (fields 0)", "B kingston (repeat)", "shift kingston, B - C (same compilation)")):
+    from .model import B1_FLUORAPATITE
+    meta_b1_us = B1_FLUORAPATITE * 1e-6          # bt / (b1 in 1/us) = t in us
+    ctrl = []                                     # per-time differences of runs on identical qubits
+    for a, b, lab, physical in (
+            ("A kingston", "B kingston", "shift kingston", True),
+            ("A marrakesh", "B marrakesh", "shift marrakesh", True),
+            ("A kingston (same day)", "B kingston (same day)", "shift kingston, same day", True),
+            ("C kingston (fields 0)", "B kingston (same day)", "shift kingston, B - C (same compilation)", True),
+            ("A kingston (same day)", "C kingston (fields 0)", "compilation control, C - A (exact 0)", False)):
         if a in hwe and b in hwe:
             ks = sorted(hwe[a])
             sh = np.array([hwe[b][k]["all"][0] - hwe[a][k]["all"][0] for k in ks])
             se = np.array([np.hypot(hwe[b][k]["all"][1], hwe[a][k]["all"][1]) for k in ks])
-            ex = gB[:len(ks)] - gA[:len(ks)]
+            ex = gB[:len(ks)] - gA[:len(ks)] if physical else np.zeros(len(ks))
             z = (sh - ex) / se
             print(f"  {lab:40s}: chi2/pt {np.mean(z ** 2):.2f} max|z| {np.abs(z).max():.1f}; at 144 us "
                   f"{sh[3]:+.3f} +/- {se[3]:.3f} (exact {ex[3]:+.3f})")
             out.append([lab, "shift", "all", float(np.mean(z ** 2)), float(np.abs(z).max()), float(sh[3]), float(se[3]),
                         float(ex[3])])
+            for i, k in enumerate(ks):
+                ctrl.append([lab, hwe[a][k]["bt"], hwe[a][k]["bt"] / meta_b1_us, sh[i], se[i], ex[i]])
+    if ctrl:
+        _write("control", ["comparison", "bt", "t_us", "hw", "hw_err", "exact"], ctrl)
     _write("compare1d", ["comparison", "observable", "upto_bt", "chi2", "maxz", "rms", "extra1", "extra2"], out)
     _write("refs1d", ["run", "bt", "hw_all", "hw_all_err", "ref_N20_published", "ref_100", "hw_bulk", "hw_bulk_err",
                       "ref_bulk", "experiment"], rows_ref)

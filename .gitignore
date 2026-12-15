@@ -21,4 +21,5 @@ data/experimental/raw/
 
 # the Zenodo data archive and its unpacked copy
 apatite_qnmr_data_v1.zip
+apatite_qnmr_data_v2.zip
 zenodo_data/

@@ -19,13 +19,14 @@ keywords:
   - error mitigation
 references:
   - type: dataset
-    title: "Data for \"Solid-state NMR of fluorapatite on up to 149 superconducting qubits and the limits of error mitigation\""
+    title: "Data for \"Solid-state NMR of fluorapatite on superconducting qubits and distance-resolved tests of error mitigation\""
     authors:
       - family-names: Mukhtar
         given-names: Adeel
         affiliation: University of Engineering and Technology Lahore
         orcid: "https://orcid.org/0009-0000-0568-573X"
-    doi: 10.5281/zenodo.24929365
+    doi: 10.5281/zenodo.25228219
+    version: "2"
     publisher:
       name: Zenodo
     year: 2026
