@@ -49,16 +49,16 @@ To run on IBM hardware, save your own IBM Quantum account with `QiskitRuntimeSer
 
 - `data/experimental/`: two published fluorapatite measurements and published simulations, recovered from the authors' vector figures by the included scripts (Engelsberg, Lowe & Carolan, Phys. Rev. B 7, 924 (1973), via arXiv:1911.00990; Bochkin, Fel'dman & Vasil'ev, Phys. Lett. A 383, 2993 (2019)). The scripts download the arXiv sources and check the extraction.
 - `data/structure/`: refined fluorapatite structure (Hughes, Cameron & Crowley, Am. Mineral. 74, 870 (1989)), Crystallography Open Database entry 9001232.
-- **Hardware results** are archived at Zenodo: version 2, [doi:10.5281/zenodo.25228219](https://doi.org/10.5281/zenodo.25228219) (157.9 MB, CC BY 4.0; all versions: [doi:10.5281/zenodo.24929364](https://doi.org/10.5281/zenodo.24929364)). The archive holds the 51 IBM Quantum runs (27 November to 15 December 2026, on ibm_kingston, ibm_marrakesh and ibm_fez) with random-state signs, measurement samples and job metadata, the analysed tables, the exact classical references, the outputs of the Supplementary Information checks and the analysis plan for the b·t = 3.6 test. Version 2 keeps every file of version 1 ([doi:10.5281/zenodo.24929365](https://doi.org/10.5281/zenodo.24929365)) unchanged and adds the 100-spin 1D references, the SI check outputs and the three compilation-control runs of 15 December 2026. Its own README describes every file, and `SHA256SUMS.txt` lets you verify them.
+- **Hardware results** are archived at Zenodo: version 3, [doi:10.5281/zenodo.25327391](https://doi.org/10.5281/zenodo.25327391) (157.9 MB, CC BY 4.0; all versions: [doi:10.5281/zenodo.24929364](https://doi.org/10.5281/zenodo.24929364)). The archive holds the 51 IBM Quantum runs (27 November to 15 December 2026, on ibm_kingston, ibm_marrakesh and ibm_fez) with random-state signs, measurement samples and job metadata, the analysed tables, the exact classical references, the outputs of the Supplementary Information checks and the analysis plan for the b·t = 3.6 test. Version 3 adds the outputs of the second-round Supplementary Information checks; versions 2 and 3 keep every file of version 1 ([doi:10.5281/zenodo.24929365](https://doi.org/10.5281/zenodo.24929365)) unchanged and adds the 100-spin 1D references, the SI check outputs and the three compilation-control runs of 15 December 2026. Its own README describes every file, and `SHA256SUMS.txt` lets you verify them.
 
 ## Reproducing the figures
 
 ```bash
-# 1. download the data archive from Zenodo (md5 57f2a1e5c8b61c77a05d5e92d3a64820)
-curl -L -o apatite_qnmr_data_v2.zip "https://zenodo.org/records/25228219/files/apatite_qnmr_data_v2.zip?download=1"
+# 1. download the data archive from Zenodo (md5 35b49ea9a2b8e5a579d911d15d6c57b4)
+curl -L -o apatite_qnmr_data_v3.zip "https://zenodo.org/records/25327391/files/apatite_qnmr_data_v3.zip?download=1"
 
 # 2. unpack it into its own folder, then copy the run files into results/
-unzip apatite_qnmr_data_v2.zip -d zenodo_data
+unzip apatite_qnmr_data_v3.zip -d zenodo_data
 cp zenodo_data/results/* results/
 
 # 3. render the 3D panels (PyVista), then draw Figs. 1-6 into figures/paper/
@@ -78,7 +78,7 @@ python scripts/paper/make_si_tables.py     # writes figures/paper/si_tables_s1.t
 python scripts/paper/make_si_figures.py    # writes figures/paper/figS1_chain.pdf, figS2_shells.pdf, figS3_zne.pdf
 ```
 
-`refunc`, `shellerr`, `fluoride` and the extended `zne`, `cone`, `compare1d` and `env` checks were added for the second review round; they need only the version-2 data and this code, and their outputs will be included in the next Zenodo version.
+`refunc`, `shellerr`, `fluoride` and the extended `zne`, `cone`, `compare1d` and `env` checks were added for the second review round; they need only the version-2 data and this code, and their outputs are included in version 3.
 
 `refs1d` simulates every site of the 100-site chains and columns (typicality on up to 18 spins) and takes several hours on a laptop; it saves its progress in `results/si_refs1d_cache.npz` after each call. Figs. 2-4 need `results/si_refs1d.csv`, so run step 5 before step 3 if you start from the raw data.
 
@@ -99,7 +99,7 @@ docs/               pre-registration of the b*t = 3.6 test
 
 The manuscript describing this work is in preparation for submission; its reference will be added here. Until then, please cite the data archive:
 
-> A. Mukhtar, Data for "Solid-state NMR of fluorapatite on superconducting qubits and distance-resolved tests of error mitigation", version 2, Zenodo (2026), [doi:10.5281/zenodo.25228219](https://doi.org/10.5281/zenodo.25228219).
+> A. Mukhtar, Data for "Solid-state NMR of fluorapatite on superconducting qubits and distance-resolved tests of error mitigation", version 3, Zenodo (2026), [doi:10.5281/zenodo.25327391](https://doi.org/10.5281/zenodo.25327391).
 
 GitHub's "Cite this repository" button uses [CITATION.cff](CITATION.cff).
 

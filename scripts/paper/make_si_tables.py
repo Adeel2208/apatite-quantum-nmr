@@ -250,7 +250,7 @@ if have("si_shells_centres"):
         b += (f"{float(r['bt']):.1f} & {r['n_centres']} & {r['n_degree3']} & {r['n_degree2']} & "
               f"{f(r['weight_degree3'], 2)} & {r['states']} \\\\\n")
     add(3, "tab:s_centres", "\\textbf{Bulk centres of the 149-qubit lattice.} The bulk signal (main text, "
-        "Table~6) averages the signal starting on every bulk site, defined as a site whose light cone contains at "
+        "Fig.~5b; Table~S22) averages the signal starting on every bulk site, defined as a site whose light cone contains at "
         "least 85\\% of the largest number of sites; degree-3 and degree-2 centres therefore enter with the weights "
         "given. The shell analysis treats the two classes separately.", "cccccc", b)
 
@@ -307,7 +307,7 @@ for r in rows("si_zne_loro"):
           + ("\\multicolumn{3}{c}{undefined (sign change)}" if und_ else
              f"{f(r['rms'])} & {f(r['chi2_boot'], 2)} & {f(r['maxz_boot'], 1)}") + " \\\\\n")
 add(4, "tab:s_loro", "\\textbf{Leave-one-run-out test of the two extrapolations fixed in advance} (bootstrap errors, "
-    "1000 resamples, as in the Methods of the main text). Pass: $\\chi^2$ per point $\\le2$ and every shell within "
+    "1000 resamples, as in Section~S7). Pass: $\\chi^2$ per point $\\le2$ and every shell within "
     "$3\\sigma$. Run labels are those of the archived data files.", "cclccc", b)
 
 if have("si_zne_bt36_raw"):
