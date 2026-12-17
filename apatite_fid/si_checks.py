@@ -5,8 +5,12 @@ quantum hardware.
 
   python -m apatite_fid.si_checks flipflop   continuous-time vs Trotter-circuit reference; light-cone truncation
   python -m apatite_fid.si_checks chain      convergence of the 1D dipolar reference with chain length
-  python -m apatite_fid.si_checks cone       hardware signal against the light-cone radius; variance with/without it
+  python -m apatite_fid.si_checks refunc     statistical uncertainty of the typicality references; Trotter error at
+                                                 odd and even step counts
+  python -m apatite_fid.si_checks cone       hardware signal against the light-cone radius; variance with/without it;
+                                                 total errors and paired differences between radii
   python -m apatite_fid.si_checks shells     signed shell residuals and their cancellation in the 2D total
+  python -m apatite_fid.si_checks shellerr   standard errors of the individual shells and of the total; centre counts
   python -m apatite_fid.si_checks zne        disagreement between extrapolations, its sampling dependence,
                                                  leave-one-run-out tests
   python -m apatite_fid.si_checks fluoride   spread of the F/H-column signal over random arrangements
@@ -131,6 +135,52 @@ def chain():
 
 
 # ---------------------------------------------------------------------------------------------------------------
+def refunc():
+    """Statistical uncertainty of the typicality references and Trotter error at odd and even step counts.
+    (i) 20-spin chain average (b tau = 0.3, 8 steps): two new typicality vectors (seed 11) with their standard error,
+    against the values of `chain` (seed 1) and the published 20-spin reference (env/chain references of the paper).
+    (ii) Site-resolved 100-spin reference: standard error from the three typicality vectors per site, propagated
+    through G_100 = [2 sum_{j<=8} G_j + 82 G_bulk]/100. (iii) Trotter error of the range-2 swap-network circuit:
+    exact trace on a 10-spin open chain against continuous time, at every step count (odd counts end on an unpaired
+    pass of the swap network)."""
+    from . import typicality
+    from .exact_chain import exact_fid
+    from .model import B1_FLUORAPATITE as b1
+    tau, steps = 0.3 / b1, list(range(1, 9))
+    g20, e20 = typicality.fid(20, tau, steps, b1, 2, vectors=2, seed=11)
+    ch = list(csv.DictReader(open(OUT / "si_chain.csv")))
+    pub = {round(float(r["bt"]), 1): float(r["ref_N20_published"]) for r in csv.DictReader(open(OUT / "si_refs1d.csv"))
+           if r["run"] == "dipolar kingston"}
+    store = _cache()
+    g = np.array([[store[f"dip_j{j}_v{v}"] for v in range(3)] for j in range(EDGE)])       # (site, vector, step)
+    se_site = g.std(axis=1, ddof=1) / np.sqrt(3)                                             # (site, step)
+    w = np.full(EDGE, 2.0)
+    w[5:] += (100 - 2 * EDGE) / 4                     # G_bulk = mean of sites 5..8
+    se100 = np.sqrt(np.sum((w[:, None] * se_site) ** 2, axis=0)) / 100
+    g100 = (2 * g.mean(axis=1).sum(axis=0) + (100 - 2 * EDGE) * g.mean(axis=1)[5:].mean(axis=0)) / 100
+    out = []
+    print(" bt   N20(chain) N20(new, se)       N20(published)  G100 site (se)    extrap   extrap-site")
+    for i, k in enumerate(steps):
+        bt = round(0.3 * k, 1)
+        c = ch[i]
+        ex = float(c["G_100_extrap"])
+        print(f"{bt:3.1f}  {float(c['G_N20']):+.4f}   {g20[i]:+.4f} ({e20[i]:.4f})  {pub[bt]:+.4f}        "
+              f"{g100[i]:+.4f} ({se100[i]:.4f})  {ex:+.4f}  {ex - g100[i]:+.4f}")
+        out.append(["chain", bt, float(c["G_N20"]), g20[i], e20[i], pub[bt], g100[i], se100[i], ex, ex - g100[i]])
+    n = 10
+    for bdt, nst in ((0.3, 8), (0.6, 6)):
+        tr, _ = typicality.fid(n, bdt / b1, list(range(1, nst + 1)), b1, 2, exact_trace=True)
+        ct = exact_fid(n, np.array([bdt * k / b1 for k in range(1, nst + 1)]), b1, max_range=2)
+        d = tr - ct
+        print(f"Trotter error, {n}-spin range-2 chain, b tau = {bdt}: " + " ".join(f"{v:+.4f}" for v in d)
+              + f"; max |odd| {np.abs(d[0::2]).max():.4f}, max |even| {np.abs(d[1::2]).max():.4f}")
+        for k in range(nst):
+            out.append([f"trotter_btau{bdt}", round(bdt * (k + 1), 1), k + 1, tr[k], ct[k], d[k], np.nan, np.nan,
+                        np.nan, np.nan])
+    _write("refunc", ["quantity", "bt", "a", "b", "c", "d", "e", "f", "g", "h"], out)
+
+
+# ---------------------------------------------------------------------------------------------------------------
 def cone():
     """Hardware signal for light-cone radii L-2 ... L+3 (1D dipolar chain and 2D lattice), and the standard error
     with the light cone against the unrestricted sum."""
@@ -140,9 +190,22 @@ def cone():
     from .lattice import distances
     from .shell_analysis import runs_2d
     out = []
+
+    def extra(sf, mask_of, x, spp, nrm, f, fe, val_L):
+        """Total error of G_L (sampling and echo fit in quadrature) and the paired differences G_{L+3} - G_L and
+        G_{L-2} - G_L with their sampling errors (same shots; the common echo factor only rescales a difference)."""
+        gl = _pair_sum(sf, mask_of(0), x) / nrm
+        raw, rerr = _mean_and_error(gl, spp)
+        tot = abs(raw / f) * np.hypot(rerr / abs(raw), fe / f)
+        res = [tot]
+        for a in (3, -2):
+            dv, de = _mean_and_error(_pair_sum(sf, mask_of(a), x) / nrm - gl, spp)
+            res += [dv / f, de / f]
+        return res
+
     path = glob.glob("results/*_ibm_kingston_n100_dipolar100_range2.npz")[0]
     _, rows = analyse(path, light_cone="auto")
-    echo = {r["steps"]: r["echo_fit"] for r in rows}
+    echo = {r["steps"]: (r["echo_fit"], r["echo_fit_err"]) for r in rows}
     meta, pubs = load(path)
     print("1D dipolar chain (ibm_kingston), echo-corrected G for radius L-2 ... L+3; error with L / without")
     for m, s, x, spp in pubs:
@@ -156,10 +219,12 @@ def cone():
         sf = s.astype(float)
         vals = [_mean_and_error(_pair_sum(sf, dd <= L + a, x) / len(idx), spp) for a in range(-2, 4)]
         full = fid_estimate(s, x, None, spp)
-        f = echo[k]
+        f, fe = echo[k]
+        ex = extra(sf, lambda a: dd <= L + a, x, spp, len(idx), f, fe, vals[2][0])
         print(f"  bt {bt:3.1f} L {L:2d}: " + " ".join(f"{v / f:+.3f}" for v, _ in vals)
-              + f"   err {vals[2][1] / f:.4f} / {full[1] / f:.4f} (x{full[1] / vals[2][1]:.1f})")
-        out.append(["1D", bt, L, *[v / f for v, _ in vals], vals[2][1] / f, full[0] / f, full[1] / f])
+              + f"   err {vals[2][1] / f:.4f} / {full[1] / f:.4f} (x{full[1] / vals[2][1]:.1f}); total {ex[0]:.4f};"
+              + f" G(L+3)-G(L) {ex[1]:+.4f}({ex[2]:.4f}), G(L-2)-G(L) {ex[3]:+.4f}({ex[4]:.4f})")
+        out.append(["1D", bt, L, *[v / f for v, _ in vals], vals[2][1] / f, full[0] / f, full[1] / f, *ex])
     meta, pubs = merge_runs(runs_2d())
     n, tau, b1 = meta["n"], meta["tau"], meta["b1"]
     edges = [tuple(e) for e in meta["edges"]]
@@ -185,16 +250,19 @@ def cone():
         if "data" not in rws[k]:
             continue
         s, x, spp, cs = rws[k]["data"]
-        bt, f = rws[k]["bt"], rws[k]["echo_fit"]
+        bt, f, fe = rws[k]["bt"], rws[k]["echo_fit"], rws[k]["echo_fit_err"]
         L = light_cone(bt)
         sf = s[:, cs].astype(float)
         vals = [_mean_and_error(_pair_sum(sf, dist[cs] <= L + a, x) / len(cs), spp) for a in range(-2, 4)]
         full = _mean_and_error(sf.sum(axis=1) * x.sum(axis=1) / len(cs), spp)
+        ex = extra(sf, lambda a: dist[cs] <= L + a, x, spp, len(cs), f, fe, vals[2][0])
         print(f"  bt {bt:3.1f} L {L:2d}: " + " ".join(f"{v / f:+.3f}" for v, _ in vals)
-              + f"   err {vals[2][1] / f:.4f} / {full[1] / f:.4f} (x{full[1] / vals[2][1]:.1f})")
-        out.append(["2D", bt, L, *[v / f for v, _ in vals], vals[2][1] / f, full[0] / f, full[1] / f])
+              + f"   err {vals[2][1] / f:.4f} / {full[1] / f:.4f} (x{full[1] / vals[2][1]:.1f}); total {ex[0]:.4f};"
+              + f" G(L+3)-G(L) {ex[1]:+.4f}({ex[2]:.4f}), G(L-2)-G(L) {ex[3]:+.4f}({ex[4]:.4f})")
+        out.append(["2D", bt, L, *[v / f for v, _ in vals], vals[2][1] / f, full[0] / f, full[1] / f, *ex])
     _write("cone", ["system", "bt", "L", "G_L-2", "G_L-1", "G_L", "G_L+1", "G_L+2", "G_L+3", "err_L",
-                    "G_unrestricted", "err_unrestricted"], out)
+                    "G_unrestricted", "err_unrestricted", "err_L_total", "d_Lp3", "d_Lp3_err", "d_Lm2",
+                    "d_Lm2_err"], out)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -228,6 +296,79 @@ def shells():
     _write("shells_summary", ["centre_type", "bt", "total_residual", "sum_abs_residual", "C", "near_residual",
                               "near_sum_abs", "C_near", "max_abs_near", "max_ref_change_near",
                               "max_ref_change_far"], summ)
+
+
+def shellerr():
+    """Standard errors of the individual shell contributions S_d and of the light-cone total, from the merged 2D runs
+    (all shells of a random state taken jointly; sampling error, and sampling plus echo-fit error), and the number of
+    bulk centres of each degree that enter the total signal at each time."""
+    from .analyse_lattice import light_cone, merge_runs
+    from .compare import _echo_at_signal_depth
+    from .estimators import echo_fidelity
+    from .lattice import distances
+    from .shell_analysis import runs_2d
+    ref = {(r["centre_type"], round(float(r["bt"]), 1), int(r["shell"])): r
+           for r in csv.DictReader(open("results/shells_comparison.csv"))}
+    meta, pubs = merge_runs(runs_2d())
+    n, tau, b1 = meta["n"], meta["tau"], meta["b1"]
+    edges = [tuple(e) for e in meta["edges"]]
+    dist = distances(n, edges)
+    deg = Counter(q for e in edges for q in e)
+
+    def bulk(lc):
+        b = (dist <= lc).sum(axis=1)
+        return [q for q in range(n) if b[q] >= 0.85 * b.max()]
+
+    rws = {}
+    for m, s, x, spp in pubs:
+        k = m["steps"]
+        r = rws.setdefault(k, {"steps": k, "bt": k * tau * b1})
+        cs = bulk(light_cone(r["bt"]))
+        if m["kind"] == "echo":
+            r["echo"], r["echo_err"] = echo_fidelity(s, x, spp, cs)
+        else:
+            r["data"] = (s, x, spp, cs)
+    ks = sorted(rws)
+    # echo fit over the times of the shell analysis only (steps 6, 8, 10), exactly as in shell_analysis
+    shell_steps = [k for k in ks if any((t, round(rws[k]["bt"], 1), 0) in ref for t in ("d3", "d2"))]
+    _echo_at_signal_depth(rws, shell_steps, "echo")
+    out, cen = [], []
+    for k in ks:
+        bt = round(rws[k]["bt"], 1)
+        if "data" not in rws[k]:
+            continue
+        s, x, spp, cs = rws[k]["data"]
+        n3 = sum(deg[q] == 3 for q in cs)
+        cen.append([bt, len(cs), n3, len(cs) - n3, n3 / len(cs), len(s) // spp])
+        if k not in shell_steps:
+            continue
+        f, fe = rws[k]["echo_fit"], rws[k]["echo_fit_err"]
+        # shells up to the light-cone radius that the stored references cover (as in `shells`)
+        L = min(light_cone(bt), max(d for (t, b, d) in ref if b == bt))
+        for typ, want in (("d3", 3), ("d2", 2)):
+            cc = [q for q in cs if deg[q] == want]
+            smp = np.array([per_state(s, x, dist == d, cc, spp) for d in range(L + 1)]) / f   # (shells, states)
+            nst = smp.shape[1]
+            mean, se = smp.mean(axis=1), smp.std(axis=1, ddof=1) / np.sqrt(nst)
+            tot = smp.sum(axis=0)
+            tse = tot.std(ddof=1) / np.sqrt(nst)
+            for d in range(L + 1):
+                rr = ref[(typ, bt, d)]
+                out.append([typ, bt, d, mean[d], se[d], abs(mean[d]) * fe / f, float(rr["exact_N22"]),
+                            float(rr["exact_N18"]), mean[d] - float(rr["exact_N22"])])
+            dl = np.array([o[8] for o in out[-(L + 1):]])
+            print(f"{typ} bt {bt}: centres {len(cc)}, delta " + " ".join(f"{v:+.3f}({e:.3f})" for v, e in
+                                                                          zip(dl, se))
+                  + f" | total {dl.sum():+.3f} +/- {tse:.3f} (echo {abs(tot.mean()) * fe / f:.3f})")
+            out.append([typ, bt, "total", tot.mean(), tse, abs(tot.mean()) * fe / f,
+                        sum(float(ref[(typ, bt, d)]["exact_N22"]) for d in range(L + 1)),
+                        sum(float(ref[(typ, bt, d)]["exact_N18"]) for d in range(L + 1)), dl.sum()])
+    for c in cen:
+        print(f"  bt {c[0]:.1f}: {c[1]} bulk centres ({c[2]} of degree 3, {c[3]} of degree 2; weight {c[4]:.2f}), "
+              f"{c[5]} random states")
+    _write("shells_err", ["centre_type", "bt", "shell", "hw", "hw_err", "hw_err_echo", "ref_N22", "ref_N18",
+                          "delta"], out)
+    _write("shells_centres", ["bt", "n_centres", "n_degree3", "n_degree2", "weight_degree3", "states"], cen)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -304,15 +445,60 @@ def _zne_estimates(p, idx_e=None, idx_s=None, methods=("lin12", "linfit", "rich"
     return {m: np.array(v) for m, v in res.items()}
 
 
-def zne():
-    """(i) RMS disagreement between extrapolation methods, and how it changes when only a fraction of the random
-    states is used (a statistical spread shrinks as 1/sqrt(states), a systematic one does not); (ii) leave-one-run-out
-    stability of the two tests fixed in advance."""
+FRACS = (0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0)
+
+
+def _subsample(p, frac, rng, base_e=None, base_s=None):
+    """Index sets for a random fraction of the random states (without replacement), separately for the echo and
+    signal circuits at every noise level; base_*: draw from these indices (a bootstrap resample) instead."""
+    ie, is_ = {}, {}
+    ns = len(p["sh"][p["keys"][0] + (p["folds"][0],)])
+    for f in p["folds"]:
+        pe = np.arange(len(p["echo"][f])) if base_e is None else base_e[f]
+        ps = np.arange(ns) if base_s is None else base_s[f]
+        ie[f] = pe if frac >= 1 else pe[rng.choice(len(pe), int(round(frac * len(pe))), replace=False)]
+        is_[f] = ps if frac >= 1 else ps[rng.choice(len(ps), int(round(frac * len(ps))), replace=False)]
+    return ie, is_
+
+
+def _dsq_curve(p, pairs, rng, reps, base_e=None, base_s=None, methods=("lin12", "linfit", "rich", "rawexp")):
+    """Mean over subsamples of D^2 = mean over shells of (estimate_a - estimate_b)^2 for each fixed pair, at every
+    fraction in FRACS; all methods are evaluated on the same subsample, so their covariance is kept. Also counts
+    subsamples in which a method is undefined (a shell changes sign for rawexp)."""
+    d2 = {fr: {pr: [] for pr in pairs} for fr in FRACS}
+    und = {fr: Counter() for fr in FRACS}
+    for fr in FRACS:
+        for _ in range(1 if fr >= 1 and base_e is None else (reps if fr < 1 else 1)):
+            ie, is_ = _subsample(p, fr, rng, base_e, base_s)
+            est = _zne_estimates(p, ie, is_, methods=methods)
+            for m in methods:
+                und[fr][m] += int(not np.all(np.isfinite(est[m])))
+            for a, b in pairs:
+                dd = est[a] - est[b]
+                if np.all(np.isfinite(dd)):
+                    d2[fr][(a, b)].append(float(np.mean(dd ** 2)))
+    return d2, und
+
+
+def _fit_dinf(fr, d2):
+    """Least-squares fit D^2(f) = D_inf^2 + a/f; returns (D_inf^2, a)."""
+    a, icpt = np.polyfit(1 / np.asarray(fr), np.asarray(d2), 1)
+    return icpt, a
+
+
+def zne(boot=100, boot_reps=20, reps=100):
+    """(i) RMS disagreement between extrapolation methods, and how it changes when only a fraction f of the random
+    states is used (a statistical spread gives D^2 = D_inf^2 + a/f with D_inf = 0); the fit uses nine fractions, its
+    uncertainty comes from a bootstrap over random states that repeats the whole subsampling and fit, and fits to
+    subsets of the fractions show its sensitivity. The pairs of methods are fixed on the full data (a method that is
+    undefined there is excluded at every f); subsamples in which a method of a pair is undefined are dropped for
+    that pair and counted. (ii) Leave-one-run-out stability of the two tests fixed in advance (bootstrap errors,
+    1000 resamples, as in the main text). (iii) Raw shell values at every noise level at bt = 3.6."""
     rng = np.random.default_rng(20261213)
     sets = [("3-level", "results/*_n149_zne6_*.npz", "4-6_b0.5", 18, {3.0: "linfit"}),
             ("3-level", "results/*_n149_bt36_*.npz", "6_b0.6", 26, {3.6: "rawexp"})]
     meth = ["lin12", "linfit", "rich", "rawexp"]
-    out_d, out_l = [], []
+    out_d, out_u, out_f, out_l, out_raw = [], [], [], [], []
     print("RMS pairwise disagreement D between extrapolations (6 near shells), using a fraction f of the states")
     for name, pat, ktag, size, fixed in sets:
         runs = sorted(glob.glob(pat))
@@ -322,33 +508,56 @@ def zne():
             full = _zne_estimates(p)
             ok = [m for m in meth if np.all(np.isfinite(full[m]))]
             pairs = [(a, b) for i, a in enumerate(ok) for b in ok[i + 1:]]
+            main = [pr for pr in pairs if "rich" not in pr]
             rms_ex = {m: np.sqrt(np.mean((full[m] - p["exact"]) ** 2)) for m in ["echo"] + ok}
-            for frac in (0.25, 0.5, 1.0):
-                reps = 1 if frac == 1.0 else 30
-                acc = {pr: [] for pr in pairs}
-                for _ in range(reps):
-                    if frac == 1.0:
-                        est = full
-                    else:
-                        ie = {f: rng.choice(len(p["echo"][f]), int(frac * len(p["echo"][f])), replace=False)
-                              for f in p["folds"]}
-                        ns = len(p["sh"][p["keys"][0] + (p["folds"][0],)])
-                        is_ = {f: rng.choice(ns, int(frac * ns), replace=False) for f in p["folds"]}
-                        est = _zne_estimates(p, ie, is_)
-                    for a, b in pairs:
-                        dd = est[a] - est[b]
-                        if np.all(np.isfinite(dd)):
-                            acc[(a, b)].append(np.sqrt(np.mean(dd ** 2)))
-                dmean = {pr: float(np.mean(v)) for pr, v in acc.items() if v}
-                for (a, b), v in dmean.items():
-                    out_d.append([bt, frac, f"{a}-{b}", v])
-                allv = list(dmean.values())
-                print(f"  bt {bt}: f = {frac:4.2f}  mean D {np.mean(allv):.4f}  range {min(allv):.4f}-{max(allv):.4f}"
-                      + ("   " + " ".join(f"{a}-{b} {v:.3f}" for (a, b), v in dmean.items()) if frac == 1 else ""))
-            print("           RMS vs exact: " + " ".join(f"{m} {v:.3f}" for m, v in rms_ex.items()))
+            d2, und = _dsq_curve(p, pairs, rng, reps)
+            curve = []
+            for fr in FRACS:
+                for pr in pairs:
+                    v = d2[fr][pr]
+                    out_d.append([bt, fr, f"{pr[0]}-{pr[1]}", float(np.mean(v)) if v else np.nan, len(v)])
+                for m in meth:
+                    out_u.append([bt, fr, m, und[fr][m], reps if fr < 1 else 1])
+                curve.append(np.mean([np.mean(d2[fr][pr]) for pr in main]))
+            dall1 = np.sqrt(np.mean([np.mean(d2[1.0][pr]) for pr in pairs]))
+            fits = {"all nine": FRACS, "0.2-0.5": FRACS[:4], "0.5-1.0": FRACS[3:], "0.2, 0.5, 1.0": (0.2, 0.5, 1.0)}
+            res = {}
+            for lab, frs in fits.items():
+                idx = [FRACS.index(x) for x in frs]
+                res[lab] = _fit_dinf(frs, [curve[i] for i in idx])
+            # bootstrap: resample random states with replacement, repeat the subsampling and the fit
+            bs = []
+            ns = len(p["sh"][p["keys"][0] + (p["folds"][0],)])
+            for _ in range(boot):
+                be = {f: rng.integers(0, len(p["echo"][f]), len(p["echo"][f])) for f in p["folds"]}
+                bsig = {f: rng.integers(0, ns, ns) for f in p["folds"]}
+                bd2, _ = _dsq_curve(p, main, rng, boot_reps, be, bsig, methods=tuple(sorted({m for pr in main for m in pr})))
+                bc = [np.mean([np.mean(bd2[fr][pr]) if bd2[fr][pr] else np.nan for pr in main]) for fr in FRACS]
+                ok_b = np.isfinite(bc)
+                bs.append(_fit_dinf(np.array(FRACS)[ok_b], np.array(bc)[ok_b])[0])
+            lo, hi = np.percentile(bs, [2.5, 97.5])
+            for lab, (i2, a) in res.items():
+                out_f.append([bt, lab, i2, np.sqrt(max(i2, 0.0)), a, a / curve[-1],
+                              lo if lab == "all nine" else np.nan, hi if lab == "all nine" else np.nan])
+            print(f"  bt {bt}: D(f) " + " ".join(f"{fr:.1f}:{np.sqrt(c):.4f}" for fr, c in zip(FRACS, curve))
+                  + f"; D(1) all pairs incl. rich {dall1:.3f}")
+            print("     fits D_inf^2 (D_inf): " + "; ".join(f"{lab} {i2:+.2e} ({np.sqrt(max(i2, 0)):.4f})"
+                                                       for lab, (i2, a) in res.items())
+                  + f"; bootstrap 95% interval of D_inf^2 (all nine) {lo:+.2e} .. {hi:+.2e}")
+            print("     undefined subsamples: " + ", ".join(f"{m} " + "/".join(str(und[fr][m]) for fr in FRACS)
+                                                       for m in meth if any(und[fr][m] for fr in FRACS)))
+            print("     RMS vs exact: " + " ".join(f"{m} {v:.3f}" for m, v in rms_ex.items()))
             for m, v in rms_ex.items():
-                out_d.append([bt, "rms_vs_exact", m, v])
-        # leave one run out (the method fixed in advance; bootstrap errors with 300 resamples)
+                out_d.append([bt, "rms_vs_exact", m, v, 1])
+            if abs(bt - 3.6) < 1e-6:          # raw (not echo-divided) shells at every noise level
+                for q, ex in zip(p["keys"], p["exact"]):
+                    row = [q[0], q[1], ex]
+                    for f in p["folds"]:
+                        smp = p["sh"][q + (f,)]
+                        row += [p["lam"][f], smp.mean(), smp.std(ddof=1) / np.sqrt(len(smp)),
+                                p["echo"][f].mean(), p["echo"][f].std(ddof=1) / np.sqrt(len(p["echo"][f]))]
+                    out_raw.append(row)
+        # leave one run out (the method fixed in advance; bootstrap errors with 1000 resamples)
         for bt, m in fixed.items():
             for drop in [None] + runs:
                 sub = [r for r in runs if r != drop]
@@ -356,7 +565,7 @@ def zne():
                 pt = _zne_estimates(p, methods=(m,))[m]
                 ns = len(p["sh"][p["keys"][0] + (p["folds"][0],)])
                 bs = []
-                for _ in range(300):
+                for _ in range(1000):
                     ie = {f: rng.integers(0, len(p["echo"][f]), len(p["echo"][f])) for f in p["folds"]}
                     is_ = {f: rng.integers(0, ns, ns) for f in p["folds"]}
                     bs.append(_zne_estimates(p, ie, is_, methods=(m,))[m])
@@ -373,8 +582,14 @@ def zne():
                 print(f"  LORO bt {bt} {m:7s} {tag:14s}: RMS {rms:.3f} chi2/pt {np.mean(z ** 2):5.2f} "
                       f"max|z| {np.abs(z).max():.1f}  pass={bool(np.mean(z ** 2) <= 2 and np.abs(z).max() <= 3)}")
                 out_l.append([bt, m, tag, rms, float(np.mean(z ** 2)), float(np.abs(z).max()), 0])
-    _write("zne_disagreement", ["bt", "fraction", "pair_or_method", "value"], out_d)
+    _write("zne_disagreement", ["bt", "fraction", "pair_or_method", "value", "n"], out_d)
+    _write("zne_undefined", ["bt", "fraction", "method", "undefined", "subsamples"], out_u)
+    _write("zne_dinf", ["bt", "fractions", "Dinf2", "Dinf", "a", "stat_share_f1", "boot_lo_Dinf2", "boot_hi_Dinf2"],
+           out_f)
     _write("zne_loro", ["bt", "method", "runs", "rms", "chi2_boot", "maxz_boot", "undefined_shells"], out_l)
+    _write("zne_bt36_raw", ["centre_type", "shell", "exact"] + [f"{c}_{i}" for i in range(3)
+                                                               for c in ("lambda", "raw", "raw_err", "echo", "echo_err")],
+           out_raw)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -476,13 +691,20 @@ def env():
                            check=True)
     ref = {e: list(csv.DictReader(open(OUT / f"si_env_reference_{e}.csv"))) for e in ("P", "F")}
     full = list(csv.DictReader(open(OUT / "env_reference.csv")))
-    print(" bt   shift P+F   P only    F only    P+F - (P + F)")
+    print(" bt   shift P+F   P only    F only    P+F - (P + F)  (standard errors from the environment averaging)")
     for i, r in enumerate(full):
         sp = float(ref["P"][i]["G_env"]) - float(ref["P"][i]["G_chain"])
         sf = float(ref["F"][i]["G_env"]) - float(ref["F"][i]["G_chain"])
         spf = float(r["G_env"]) - float(r["G_chain"])
-        print(f"{float(r['bt']):3.1f}  {spf:+.4f}   {sp:+.4f}   {sf:+.4f}   {spf - sp - sf:+.4f}")
+        e = lambda rr: np.hypot(float(rr["G_env_err"]), float(rr["G_chain_err"]))
+        # the interaction term P+F - P - F = G_PF - G_P - G_F + G_chain (one chain value, shared by all three files)
+        ei = np.sqrt(float(r["G_env_err"]) ** 2 + float(ref["P"][i]["G_env_err"]) ** 2
+                     + float(ref["F"][i]["G_env_err"]) ** 2 + float(r["G_chain_err"]) ** 2)
+        print(f"{float(r['bt']):3.1f}  {spf:+.4f}({e(r):.4f})  {sp:+.4f}({e(ref['P'][i]):.4f})  "
+              f"{sf:+.4f}({e(ref['F'][i]):.4f})  {spf - sp - sf:+.4f}({ei:.4f})")
         out.append(["shift", float(r["bt"]), spf, sp, sf])
+        out.append(["shift_err", float(r["bt"]), e(r), e(ref["P"][i]), e(ref["F"][i])])
+        out.append(["interaction", float(r["bt"]), spf - sp - sf, ei, np.nan])
     M = field_matrix(100, ("P", "F"))
     cov = M @ M.T
     cr = np.diag(cov, 1) / np.sqrt(np.diag(cov)[:-1] * np.diag(cov)[1:])
@@ -645,9 +867,11 @@ def compare1d():
         ks = [k for k in sorted(hw) if upto is None or hw[k]["bt"] <= upto + 1e-9]
         z = np.array([(hw[k][which][0] - ref[k - 1]) / hw[k][which][1] for k in ks])
         dv = np.array([hw[k][which][0] - ref[k - 1] for k in ks])
-        r = [label, which, upto or "all", float(np.mean(z ** 2)), float(np.abs(z).max()), float(np.sqrt(np.mean(dv ** 2)))]
+        r = [label, which, upto or "all", float(np.mean(z ** 2)), float(np.abs(z).max()), float(np.sqrt(np.mean(dv ** 2))),
+             float(np.abs(dv).max())]
         out.append(r)
-        print(f"  {label:34s} {which:4s} {str(upto or 'all'):>4s}: chi2/pt {r[3]:6.2f}  max|z| {r[4]:4.1f}  RMS {r[5]:.3f}")
+        print(f"  {label:34s} {which:4s} {str(upto or 'all'):>4s}: chi2/pt {r[3]:6.2f}  max|z| {r[4]:4.1f}  RMS {r[5]:.3f}"
+              f"  max|dev| {r[6]:.3f}")
         return r
 
     rows_ref = []
@@ -667,6 +891,9 @@ def compare1d():
         stats(name, hw, g100)
         stats(name, hw, g100, upto=2.1)
         stats(name, hw, gbulk, "bulk")
+        if (OUT / "si_chain.csv").exists():       # independent 100-spin reference: 1/n extrapolation of chain averages
+            gext = np.array([float(r["G_100_extrap"]) for r in csv.DictReader(open(OUT / "si_chain.csv"))])
+            stats(name + " vs 1/n extrapolation", hw, gext)
     print("F/H columns")
     for path in sorted(glob.glob("results/*_n100_fluoridated*.npz")):
         tag = Path(path).stem.split("_")[-1]
@@ -805,8 +1032,8 @@ def ring(n=16, vectors=2):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("check", choices=["flipflop", "chain", "cone", "shells", "zne", "fluoride", "sampling", "env",
-                                     "refs1d", "compare1d", "ring"])
+    p.add_argument("check", choices=["flipflop", "chain", "refunc", "cone", "shells", "shellerr", "zne", "fluoride",
+                                     "sampling", "env", "refs1d", "compare1d", "ring"])
     p.add_argument("--seconds", type=int, default=540, help="refs1d: time budget per call")
     a = p.parse_args()
     if a.check == "refs1d":

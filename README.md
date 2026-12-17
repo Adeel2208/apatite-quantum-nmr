@@ -14,7 +14,7 @@ The code maps the secular dipolar Hamiltonian of the fluorine columns in fluorap
 - **Estimator** (`estimators.py`): light-cone-restricted infinite-temperature estimator with per-state error bars; echo fidelity; shell decomposition.
 - **Hardware runs** (`run_experiment.py`, `backends.py`): IBM Runtime `SamplerV2`, layouts from live calibration data, explicit twirling settings, CZ folding for zero-noise extrapolation, job submission and retrieval.
 - **Classical references**: sector exact diagonalization (`exact_chain.py`), free fermions (`free_fermion.py`), dynamical typicality on the identical gate list up to 26 spins (`typicality.py`), Pauli propagation (`pauli_prop.py`) and matrix-product states (`tn_baseline.py`).
-- **Analysis**: one-dimensional comparisons (`compare.py`), two-dimensional lattice and shell tests (`analyse_lattice.py`, `shell_analysis.py`, `shell_convergence.py`), multi-level zero-noise extrapolation with pre-registered method selection (`zne_analysis.py`), a bootstrap robustness check of every extrapolation test (`zne_robustness.py`: correlated shell errors, echo-fidelity error, significance of the gain over echo correction, echo-calibrated noise levels), the environment A/B test (`env_reference.py`, `env_ab_analysis.py`), and the checks of the Supplementary Information (`si_checks.py`): estimator and light cone, convergence of the one-dimensional references and site-resolved 100-spin references, signed shell residuals, disagreement between extrapolation methods and leave-one-run-out tests, variance decomposition of the sampling, environment controls, and a periodic-ring comparison with the 1973 measurement.
+- **Analysis**: one-dimensional comparisons (`compare.py`), two-dimensional lattice and shell tests (`analyse_lattice.py`, `shell_analysis.py`, `shell_convergence.py`), multi-level zero-noise extrapolation with pre-registered method selection (`zne_analysis.py`), a bootstrap robustness check of every extrapolation test (`zne_robustness.py`: correlated shell errors, echo-fidelity error, significance of the gain over echo correction, echo-calibrated noise levels), the environment A/B test (`env_reference.py`, `env_ab_analysis.py`), and the checks of the Supplementary Information (`si_checks.py`): estimator and light cone, convergence of the one-dimensional references and site-resolved 100-spin references, signed shell residuals, disagreement between extrapolation methods and leave-one-run-out tests, variance decomposition of the sampling, environment controls, a periodic-ring comparison with the 1973 measurement, the Trotter error of the range-2 circuits, the typicality uncertainty of the references and the spread between random F/H arrangements.
 
 ## Installation
 
@@ -69,11 +69,16 @@ python scripts/paper/make_paper_figures.py
 python -m apatite_fid.zne_robustness      # writes results/zne_robustness.csv
 
 # 5. checks of the Supplementary Information (each writes results/si_<check>.csv), then its tables
-python -m apatite_fid.si_checks flipflop   # likewise: cone, chain, shells, zne, sampling, env, ring
+python -m apatite_fid.si_checks flipflop   # likewise: cone, chain, shells, shellerr, zne, sampling, env, ring
 python -m apatite_fid.si_checks refs1d     # site-resolved 100-spin references; resumable, repeat until complete
 python -m apatite_fid.si_checks compare1d  # hardware against them; writes results/si_refs1d.csv (used by Figs. 2-4)
-python scripts/paper/make_si_tables.py     # writes figures/paper/si_tables_s1.tex ... s6.tex
+python -m apatite_fid.si_checks refunc     # typicality uncertainty of the 1D references, Trotter error of range-2 circuits
+python -m apatite_fid.si_checks fluoride   # spread between random F/H arrangements (about 40 min)
+python scripts/paper/make_si_tables.py     # writes figures/paper/si_tables_s1.tex ... s6.tex (Tables S1-S20)
+python scripts/paper/make_si_figures.py    # writes figures/paper/figS1_chain.pdf, figS2_shells.pdf, figS3_zne.pdf
 ```
+
+`refunc`, `shellerr`, `fluoride` and the extended `zne`, `cone`, `compare1d` and `env` checks were added for the second review round; they need only the version-2 data and this code, and their outputs will be included in the next Zenodo version.
 
 `refs1d` simulates every site of the 100-site chains and columns (typicality on up to 18 spins) and takes several hours on a laptop; it saves its progress in `results/si_refs1d_cache.npz` after each call. Figs. 2-4 need `results/si_refs1d.csv`, so run step 5 before step 3 if you start from the raw data.
 

@@ -1,9 +1,7 @@
 """Publication figures for the manuscript (Physical Review Research format).
 
 Every panel is drawn from the result files in results/ and data/experimental/; nothing is typed in by hand except
-the chi^2 summary of Fig. 6(b), which is copied from the outputs of apatite_fid/zne_analysis.py for the
-b*t = 2.0, 3.0 and 3.6 runs. The exact 100-spin references of the 1D runs are read from results/si_refs1d.csv
-(python -m apatite_fid.si_checks refs1d, then compare1d).
+the chi^2 summary of Fig. 6(b), which is copied from the zne_analysis outputs recorded in RESULTS.md (Sec. 5.4).
 
   python scripts/paper/make_paper_figures.py      (run from the project root)
 Writes figures/paper/fig*.pdf (vector, for LaTeX) and .png (preview).
@@ -194,7 +192,7 @@ def fig2():
 
     ax = axs[1]
     ax.plot(eng["t_us"], eng["G"], ".", ms=2, color=EXP, alpha=0.6, label="experiment (1973)")
-    ax.plot(np.r_[0, k1["t_us"]], np.r_[1, k1["ref"]], "-", color="k", lw=0.9, label="exact circuit, 100 spins")
+    ax.plot(np.r_[0, k1["t_us"]], np.r_[1, k1["ref"]], "-", color="k", lw=0.9, label="100-spin circuit reference")
     ax.errorbar(k1["t_us"], k1["G_corr"], k1["G_corr_err"], fmt="s", ms=3.2, color=BLUE, lw=0.8, label="ibm_kingston")
     ax.errorbar(m1["t_us"] + 2, m1["G_corr"], m1["G_corr_err"], fmt="D", ms=3.0, color=ORANGE, lw=0.8, label="ibm_marrakesh")
     ax.axhline(0, color="0.85", lw=0.6, zorder=0)
@@ -213,7 +211,7 @@ def fig2():
     ax.plot(k1["bt"], zk, "s", ms=3, color=BLUE, label="dipolar, kingston")
     ax.plot(m1["bt"] + 0.05, zm, "D", ms=2.8, color=ORANGE, label="dipolar, marrakesh")
     ax.axhline(0, color="k", lw=0.6)
-    ax.set_ylim(-9.0, 5.4); ax.set_xlim(0, 6.4); ax.set_xticks([0, 2, 4, 6]); ax.set_xlabel(r"$b\,t$"); ax.set_ylabel(r"(hardware $-$ exact)/$\sigma$")
+    ax.set_ylim(-9.0, 5.4); ax.set_xlim(0, 6.4); ax.set_xticks([0, 2, 4, 6]); ax.set_xlabel(r"$b\,t$"); ax.set_ylabel(r"(hardware $-$ reference)/$\sigma$")
     ax.legend(loc="lower right", handlelength=0.8, handletextpad=0.3, fontsize=5.8, borderaxespad=0.2)
     label(ax, "(c)", x=-0.3)
     save(fig, "fig2_validation_1d")
@@ -256,8 +254,8 @@ def fig3():
         m = sf["curve"] == key
         ax.plot(sf["t_us"][m], sf["G"][m], color=PURPLE, lw=0.8, ls=ls, label=lab)
     ax.plot(eng["t_us"], eng["G"], ".", ms=2, color=EXP, alpha=0.55, label="experiment (1973)")
-    ax.plot(t, ab["exact_chain"], "-", color=GREY, lw=0.9, label="exact, chain only")
-    ax.plot(t, ab["exact_env"], "-", color="k", lw=1.0, label="exact, chain + environment")
+    ax.plot(t, ab["exact_chain"], "-", color=GREY, lw=0.9, label="reference, chain only")
+    ax.plot(t, ab["exact_env"], "-", color="k", lw=1.0, label="reference, chain + environment")
     ax.errorbar(t - 1.5, ab["hw_chain"], ab["hw_chain_err"], fmt="o", ms=3.2, mfc="white", color=BLUE, lw=0.8,
                 label="hardware, chain only")
     ax.errorbar(t + 1.5, ab["hw_env"], ab["hw_env_err"], fmt="s", ms=3.2, color=GREEN, lw=0.8,
@@ -270,7 +268,7 @@ def fig3():
     ax = axs[2]
     x = np.arange(len(t))
     abm = csv(R / "env_ab_marrakesh.csv")
-    ax.bar(x - 0.27, ab["shift_exact"], 0.3, color="0.75", label="exact")
+    ax.bar(x - 0.27, ab["shift_exact"], 0.3, color="0.75", label="reference")
     ax.errorbar(x + 0.02, ab["shift_hw"], ab["shift_hw_err"], fmt="s", ms=3.2, color=GREEN, lw=0.8, label="ibm_kingston")
     ax.errorbar(x + 0.27, abm["shift_hw"], abm["shift_hw_err"], fmt="D", ms=3.0, color=ORANGE, lw=0.8,
                 label="ibm_marrakesh")
@@ -305,11 +303,11 @@ def fig4():
     from matplotlib.lines import Line2D
     h, l = axs[0].get_legend_handles_labels()
     h += [Line2D([], [], color="0.3", lw=0.9), Line2D([], [], color="0.3", marker="s", ms=3, ls="")]
-    l += ["exact circuit", "hardware"]
+    l += ["circuit reference", "hardware"]
     axs[0].legend(h, l, loc="upper right", ncol=2, handlelength=1.1, columnspacing=0.8)
     label(axs[0], "(a)", x=-0.17)
     ax = axs[1]
-    ax.plot(np.array(fr) * 100, ex, "-", color="k", lw=0.9, label="exact, same column")
+    ax.plot(np.array(fr) * 100, ex, "-", color="k", lw=0.9, label="reference, same column")
     ax.errorbar(np.array(fr) * 100, hw, he, fmt="s", ms=3.5, color=BLUE, lw=0.8, label="hardware, 100 qubits")
     ax.set_xlabel("fluoride content (%)"); ax.set_ylabel(r"$G$ at $b\,t=0.9$ (54 $\mu$s)")
     ax.invert_xaxis(); ax.legend(loc="upper left")
@@ -346,7 +344,9 @@ def fig5():
     xy, ok = heron_coords(meta["layout"])
     dist = distances(n, edges)
 
-    fig, axs = plt.subplots(1, 3, figsize=(W2, 2.45), gridspec_kw=dict(width_ratios=[1.55, 1.0, 0.95], wspace=0.36))
+    fig = plt.figure(figsize=(W2, 4.9))
+    gs = fig.add_gridspec(2, 2, width_ratios=[1.3, 1.0], wspace=0.3, hspace=0.42)
+    axs = [fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[0, 1]), fig.add_subplot(gs[1, 0]), fig.add_subplot(gs[1, 1])]
     ax = axs[0]
     lc = light_cone(2.4)
     deg = Counter(q for e in edges for q in e)
@@ -366,7 +366,7 @@ def fig5():
     ax = axs[1]
     greys = plt.cm.Greys(np.linspace(0.35, 0.95, 5))
     for m, c in zip((10, 14, 18, 22, 26), greys):
-        ax.plot(np.r_[0, lat["bt"]], np.r_[1, lat[f"G_patch_N{m}"]], "-", color=c, lw=0.9, label=f"exact, {m} qubits")
+        ax.plot(np.r_[0, lat["bt"]], np.r_[1, lat[f"G_patch_N{m}"]], "-", color=c, lw=0.9, label=f"patch, {m} qubits")
     ax.errorbar(lat["bt"], lat["G_corr"], lat["G_corr_err"], fmt="s", ms=3, color=BLUE, lw=0.8, label="hardware (echo only)")
     ax.axvspan(2.2, 3.75, color="#fdebd0", zorder=0)
     ax.text(2.975, -0.27, "patches\nunconverged", fontsize=5.6, color="#a0522d", ha="center", va="bottom",
@@ -377,23 +377,50 @@ def fig5():
     ax.legend(loc="upper left", fontsize=5.8, handlelength=1.2, bbox_to_anchor=(0.24, 0.99))
     label(ax, "(b)")
 
-    ax = axs[2]
+    ax = axs[3]
     sysn = env["system"].astype(str)
-    for name, short, mk, col in (("1D chain", "1D chain", "o", BLUE), ("2D lattice", "2D lattice", "s", VERM)):
+    for name, short, mk, col in (("1D chain", "1D flip-flop chain", "o", BLUE), ("2D lattice", "2D lattice", "s", VERM)):
         s = np.array([name in v for v in sysn])
         ax.plot(env["echo_fidelity"][s], env["rms_shell_deviation"][s], mk, ms=4, color=col, label=short)
         for x, y, b in zip(env["echo_fidelity"][s], env["rms_shell_deviation"][s], env["bt"][s]):
-            off = (-4, 4) if (short == "1D chain" and abs(b - 4.0) < 1e-6) else (3, 2)
+            off = (-3, -8) if (short.startswith("1D") and abs(b - 4.0) < 1e-6) else (3, 2)
             ax.annotate(f"{b:.1f}", (x, y), xytext=off, textcoords="offset points", fontsize=5.5, color=col,
                         ha="right" if off[0] < 0 else "left")
-    ax.axvspan(0.15, 0.5, color="0.92", zorder=0)
-    ax.text(0.325, 0.002, "unreliable", ha="center", fontsize=6.5, color=GREY)
     ax.axvline(0.6, color="k", lw=0.6, ls=":", zorder=0)
-    ax.text(0.615, 0.0555, r"reliable, $F\gtrsim0.6$", fontsize=5.8, ha="left", va="top")
+    ax.text(0.615, 0.0555, "illustrative target\n$F = 0.6$ (Discussion)", fontsize=5.8, ha="left", va="top")
     ax.set_xlim(0.15, 0.95); ax.set_ylim(0, 0.058)
     ax.set_xlabel("echo fidelity (signal surviving)"); ax.set_ylabel("RMS error per distance shell")
     ax.legend(loc="upper right", bbox_to_anchor=(1.03, 0.78), handlelength=1, handletextpad=0.3, fontsize=6.2)
-    label(ax, "(c)", x=-0.27)
+    label(ax, "(d)", x=-0.2)
+
+    # (c) signed shell residuals: opposite signs cancel in the total
+    ax = axs[2]
+    sh = csv(R / "si_shells_err.csv")
+    shell = sh["shell"].astype(str)
+    w = 0.38
+    for typ, bt, col, off in (("d3", 2.4, BLUE, -w / 2), ("d2", 3.0, VERM, w / 2)):
+        m = (sh["centre_type"].astype(str) == typ) & np.isclose(sh["bt"], bt)
+        sel = m & (shell != "total")
+        d = shell[sel].astype(int)
+        dl, er = sh["delta"][sel], sh["hw_err"][sel]
+        dref = np.abs(sh["ref_N22"][sel] - sh["ref_N18"][sel])
+        tot = m & (shell == "total")
+        dt = float(sh["delta"][tot][0])
+        et = float(np.hypot(sh["hw_err"][tot][0], sh["hw_err_echo"][tot][0]))
+        sa = float(np.abs(dl).sum())
+        ax.bar(d + off, 2 * dref, bottom=-dref, width=w, color="0.88", lw=0, zorder=1)
+        ax.bar(d + off, dl, width=w * 0.8, color=col, alpha=0.85, lw=0, zorder=2,
+               label=(f"degree {typ[1]}, $bt$ = {bt}: " + r"$\delta_{\rm tot}$" + f" = {dt:+.3f}({et * 1e3:.0f}), "
+                      + r"$\sum|\delta_d|$" + f" = {sa:.3f}, " + r"$\mathcal{C}$" + f" = {1 - abs(dt) / sa:.2f}"))
+        ax.errorbar(d + off, dl, er, fmt="none", color="k", lw=0.6, capsize=1.2, zorder=3)
+    ax.axhline(0, color="k", lw=0.5)
+    ax.set_xticks(range(7)); ax.set_xlabel("graph distance $d$ from the starting site")
+    ax.set_ylabel(r"shell residual $\delta_d = S_d^{\rm HW}-S_d^{\rm ref}$")
+    ax.set_ylim(-0.078, 0.11)
+    ax.legend(loc="upper left", fontsize=5.6, handlelength=1.0, borderaxespad=0.2)
+    ax.text(0.99, 0.03, "grey: change of the reference\nbetween 18- and 22-site patches", transform=ax.transAxes,
+            fontsize=5.4, ha="right", va="bottom", color="0.35")
+    label(ax, "(c)", x=-0.17)
     save(fig, "fig5_lattice_2d")
     if not ok:
         print("WARNING: Heron row layout assumption failed; panel (a) coordinates may be wrong")
@@ -418,7 +445,7 @@ def fig6():
     label(ax, "(a)", x=-0.42)
 
     ax = axs[1]
-    # chi^2/point of each extrapolation (columns) at each time (rows), from apatite_fid/zne_analysis.py
+    # chi^2/point of each extrapolation (columns) at each time (rows), from zne_analysis (RESULTS.md Sec. 5.4)
     methods = ["lin12", "linfit", "rich", "rawexp"]
     times = ["2.0", "3.0", "3.6"]
     chi = np.array([[2.01, 0.75, 2.77, 1.68],
@@ -464,7 +491,7 @@ def fig6():
                                ([0.341, 0.124, np.nan], r"$b t$=2.4, 8 steps", "D", GREY)):
         ax.plot(lam, vals, mk + "-", ms=3.5, color=col, lw=0.9, label=lab)
     ax.axhline(0.6, color="k", lw=0.6, ls=":")
-    ax.text(2.95, 0.62, "shell errors $\\leq$0.02 above (2D)", fontsize=6, ha="right")
+    ax.text(2.95, 0.62, "illustrative target $F = 0.6$", fontsize=6, ha="right")
     ax.set_yscale("log"); ax.set_ylim(0.05, 0.8)
     from matplotlib.ticker import FixedLocator, FixedFormatter, NullLocator
     tk = [0.06, 0.1, 0.2, 0.4, 0.6]
