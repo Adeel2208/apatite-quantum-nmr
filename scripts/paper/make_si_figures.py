@@ -41,36 +41,34 @@ def figS1():
 
 
 def figS2():
-    """Signed shell residuals for both classes of bulk centres at the three times of the shell analysis."""
-    sh = csv(R / "si_shells_err.csv")
-    shell = sh["shell"].astype(str)
+    """Signed shell residuals against centre-matched references, both classes of bulk centres, three times."""
+    sh = csv(R / "si_shellm.csv")
+    sm = csv(R / "si_shellm_summary.csv")
     typ_ = sh["centre_type"].astype(str)
     fig, axs = plt.subplots(2, 3, figsize=(W2, 3.6), sharey=True, gridspec_kw=dict(wspace=0.12, hspace=0.5))
     for r, (typ, col) in enumerate((("d3", BLUE), ("d2", VERM))):
         for c, bt in enumerate((1.8, 2.4, 3.0)):
             ax = axs[r, c]
-            m = (typ_ == typ) & np.isclose(sh["bt"], bt)
-            sel = m & (shell != "total")
-            d = shell[sel].astype(int)
-            dl, er = sh["delta"][sel], sh["hw_err"][sel]
-            dref = np.abs(sh["ref_N22"][sel] - sh["ref_N18"][sel])
-            tot = m & (shell == "total")
-            dt = float(sh["delta"][tot][0]); et = float(np.hypot(sh["hw_err"][tot][0], sh["hw_err_echo"][tot][0]))
-            sa = float(np.abs(dl).sum())
+            sel = (typ_ == typ) & np.isclose(sh["bt"], bt) & (sh["covered"] == 1)
+            d = sh["shell"][sel].astype(int)
+            dl, er = sh["delta"][sel], sh["se_total_boot"][sel]
+            dref = np.nan_to_num(np.abs(sh["ref_N22_minus_N18"][sel]))
+            k = int(np.flatnonzero((sm["centre_type"].astype(str) == typ) & np.isclose(sm["bt"], bt))[0])
             ax.bar(d, 2 * dref, bottom=-dref, width=0.7, color="0.88", lw=0)
             ax.bar(d, dl, width=0.5, color=col, alpha=0.85, lw=0)
             ax.errorbar(d, dl, er, fmt="none", color="k", lw=0.6, capsize=1.2)
             ax.axhline(0, color="k", lw=0.5)
-            ax.set_xticks(range(7))
-            ax.set_title(f"degree {typ[1]}, $bt$ = {bt}", fontsize=7.2)
-            ax.text(0.98, 0.97, r"$\delta_{\rm tot}$" + f" = {dt:+.3f}({et * 1e3:.0f})\n" + r"$\sum|\delta_d|$"
-                    + f" = {sa:.3f}\n" + r"$\mathcal{C}$" + f" = {1 - abs(dt) / sa:.2f}", transform=ax.transAxes,
-                    fontsize=5.8, ha="right", va="top")
+            ax.set_xticks(range(int(d.max()) + 1))
+            ax.set_xlim(-0.6, 4.6)
+            ax.set_title(f"degree {typ[1]}, $bt$ = {bt}, {int(sm['centres'][k])} centres", fontsize=7.0)
+            ax.text(0.98, 0.97, r"$\delta_{\rm tot}$" + f" = {sm['delta_tot'][k]:+.3f}({sm['delta_tot_err'][k] * 1e3:.0f})\n"
+                    + r"$\sum|\delta_d|$" + f" = {sm['sum_abs'][k]:.3f}\n" + r"$\mathcal{C}_D$"
+                    + f" = {sm['CD'][k]:.2f} [{sm['CD_lo'][k]:.2f}, {sm['CD_hi'][k]:.2f}], $D$ = {int(sm['D'][k])}",
+                    transform=ax.transAxes, fontsize=5.8, ha="right", va="top")
             if c == 0:
                 ax.set_ylabel(r"$\delta_d$")
             if r == 1:
                 ax.set_xlabel("shell $d$")
-    axs[0, 0].set_ylim(-0.1, 0.16)
     save(fig, "figS2_shells")
 
 

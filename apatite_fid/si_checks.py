@@ -1,6 +1,6 @@
 """Additional checks of the references, the estimator and the error-mitigation tests (Supplementary Information).
 
-Every check reuses archived hardware data or small classical calculations (at most 22 spins); nothing is run on
+Every check reuses archived hardware data or small classical calculations (at most 26 spins); nothing is run on
 quantum hardware.
 
   python -m apatite_fid.si_checks flipflop   continuous-time vs Trotter-circuit reference; light-cone truncation
@@ -22,8 +22,18 @@ quantum hardware.
   python -m apatite_fid.si_checks compare1d  hardware against the 100-spin references (needs refs1d)
   python -m apatite_fid.si_checks ring       continuous-time FID of a periodic ring (no end spins) against the
                                                  1973 measurement, for coupling range 1, 2 and all pairs
+  python -m apatite_fid.si_checks trotter    Trotter error of the range-2 circuit at three step sizes (observed
+                                                 order), with and without environment fields (exact 10-spin traces)
+  python -m apatite_fid.si_checks fluoride100  site-resolved references of random 100-site F/H columns
+                                                 (arrangement variability of the composition steps)
+  python -m apatite_fid.si_checks shellrefs  18- and 22-site patch references around every bulk centre of the
+                                                 lattice, 26-site patches for two centres (resumable; slow)
+  python -m apatite_fid.si_checks shellstat  shell residuals against centre-matched references, cancellation
+                                                 fractions with joint-bootstrap intervals, noise-only control
+  python -m apatite_fid.si_checks zneboot    1000-resample bootstrap interval of D_inf^2 (updates si_zne_dinf.csv)
 
-Each command writes results/si_<command>.csv (refs1d: results/si_refs1d_cache.npz; compare1d also
+Each command writes results/si_<command>.csv (refs1d: results/si_refs1d_cache.npz; shellrefs:
+results/si_shells_matched.npz; shellstat: si_shellm.csv and si_shellm_summary.csv; compare1d also
 results/si_refs1d.csv and, once the compilation-control runs *_env100_{zero,none,PF}_C.npz are present,
 results/si_control.csv).
 """
@@ -178,6 +188,45 @@ def refunc():
             out.append([f"trotter_btau{bdt}", round(bdt * (k + 1), 1), k + 1, tr[k], ct[k], d[k], np.nan, np.nan,
                         np.nan, np.nan])
     _write("refunc", ["quantity", "bt", "a", "b", "c", "d", "e", "f", "g", "h"], out)
+
+
+def trotter(n=10, configs=20):
+    """Trotter error of the range-2 swap-network circuit with and without environment fields: exact traces of an
+    n-spin chain at b tau = 0.6, 0.3 and 0.15 against continuous time at the common times bt = 0.6, ..., 3.6, giving
+    the observed order p = log2(|eps(tau)| / |eps(tau/2)|). With fields, the same `configs` draws of the P+F
+    environment are used for circuit and continuous time, so eps_B - eps_A is the field-dependent Trotter error of
+    the environment shift."""
+    from . import typicality
+    from .environment import field_matrix, fid_with_fields
+    from .exact_chain import exact_fid
+    from .model import B1_FLUORAPATITE as b1
+    times = np.array([0.6 * k for k in range(1, 7)])
+    M = field_matrix(n, ("P", "F"), b1)
+    rng = np.random.default_rng(7)
+    fields = [M @ rng.choice([-1.0, 1.0], size=M.shape[1]) for _ in range(configs)]
+    cont_a = exact_fid(n, times / b1, b1, max_range=2)
+    cont_b = np.array([fid_with_fields(n, times / b1, f, b1, max_range=2) for f in fields])
+    out, eps = [], {}
+    for bdt in (0.6, 0.3, 0.15):
+        m = int(round(0.6 / bdt))
+        steps = [m * k for k in range(1, 7)]
+        tr_a, _ = typicality.fid(n, bdt / b1, steps, b1, 2, exact_trace=True)
+        tr_b = np.array([typicality.fid(n, bdt / b1, steps, b1, 2, exact_trace=True, fields=f)[0] for f in fields])
+        ea, eb = tr_a - cont_a, tr_b - cont_b                       # (times,), (configs, times)
+        ed = eb - ea[None, :]
+        eps[bdt] = (ea, eb.mean(axis=0))
+        for i, bt in enumerate(times):
+            out.append([bdt, round(bt, 1), steps[i], ea[i], eb[:, i].mean(), eb[:, i].std(ddof=1),
+                        ed[:, i].mean(), ed[:, i].std(ddof=1)])
+        print(f"b tau {bdt}: eps_A " + " ".join(f"{v:+.4f}" for v in ea) + " | eps_B " +
+              " ".join(f"{v:+.4f}" for v in eb.mean(axis=0)) + " | eps_B-eps_A " +
+              " ".join(f"{v:+.4f}({s:.4f})" for v, s in zip(ed.mean(axis=0), ed.std(axis=0, ddof=1))), flush=True)
+    for a, b in ((0.6, 0.3), (0.3, 0.15)):
+        for lab, k in (("A", 0), ("B", 1)):
+            p = np.log2(np.abs(eps[a][k]) / np.abs(eps[b][k]))
+            print(f"order {lab}, b tau {a} -> {b}: " + " ".join(f"{v:.2f}" for v in p))
+    _write("trotter", ["btau", "bt", "steps", "eps_A", "eps_B_mean", "eps_B_sd", "eps_diff_mean", "eps_diff_sd"],
+           out)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -371,6 +420,176 @@ def shellerr():
     _write("shells_centres", ["bt", "n_centres", "n_degree3", "n_degree2", "weight_degree3", "states"], cen)
 
 
+SHELL_STEPS = (6, 8, 10)
+SHELL_CACHE = OUT / "si_shells_matched.npz"
+
+
+def _lattice_2d():
+    """Geometry of the merged 2D runs (from the first run's metadata): n, edges, distances, degrees, tau, b1."""
+    from .lattice import distances
+    from .shell_analysis import runs_2d
+    meta = json.loads(str(np.load(runs_2d()[0])["meta"]))
+    n, edges = meta["n"], [tuple(e) for e in meta["edges"]]
+    return n, edges, distances(n, edges), Counter(q for e in edges for q in e), meta["tau"], meta["b1"]
+
+
+def _bulk_centres(dist, bt):
+    from .analyse_lattice import light_cone
+    b = (dist <= light_cone(bt)).sum(axis=1)
+    return [q for q in range(len(dist)) if b[q] >= 0.85 * b.max()]
+
+
+def shellrefs(sizes=(18, 22), big=26):
+    """Centre-matched shell references for the signed-shell analysis (resumable). For every bulk centre that enters
+    the hardware average at bt = 1.8, 2.4 or 3.0, a typicality simulation of the identical gate list on the `size`
+    sites closest to that centre gives its shell contributions S_d; also records the largest d up to which every
+    shell is completely contained in the patch. 26-site patches for the two representative centres check convergence.
+    Writes results/si_shells_matched.npz."""
+    from .lattice import graph_couplings, patch
+    from .tn_baseline import low_priority
+    from . import typicality
+    low_priority()
+    n, edges, dist, deg, tau, b1 = _lattice_2d()
+    union = sorted(set().union(*[_bulk_centres(dist, k * tau * b1) for k in SHELL_STEPS]))
+    ball7 = (dist <= 7).sum(axis=1)
+    pool = [q for q in range(n) if ball7[q] >= 0.85 * ball7.max()]
+    rep = [next(q for q in sorted(pool, key=lambda q: -ball7[q]) if deg[q] == w) for w in (3, 2)]
+    store = dict(np.load(SHELL_CACHE)) if SHELL_CACHE.exists() else {}
+    jobs = [(size, c) for size in sizes for c in union] + [(big, c) for c in rep]
+    print(f"{len(union)} bulk centres; {sum(f'c{c}_N{s}' not in store for s, c in jobs)} patches to compute")
+    for size, c in jobs:
+        key = f"c{c}_N{size}"
+        if key in store:
+            continue
+        sites, local = patch(n, edges, c, size)
+        per, _ = typicality.fid(size, tau, list(SHELL_STEPS), b1, couplings=graph_couplings(local, b1), site=0,
+                                vectors=1, seed=10000 + 100 * size + c,
+                                dtype=np.complex64 if size > 22 else np.complex128, per_site=True)
+        sh = np.zeros((len(SHELL_STEPS), 10))
+        for i, q in enumerate(sites):
+            sh[:, dist[c, q]] += per[:, i]
+        full, inside = Counter(dist[c]), Counter(dist[c][sites])
+        store[key] = sh
+        store[f"{key}_complete"] = np.array([max(d for d in range(10)
+                                                 if all(inside[e] == full[e] for e in range(d + 1)))])
+        np.savez(SHELL_CACHE, **store)
+        print(f"computed {key} (complete through d = {int(store[f'{key}_complete'][0])})", flush=True)
+
+
+def shellstat(boot=1000, seed=20261226):
+    """Signed shell residuals against centre-matched references (needs `shellrefs`). For each class of bulk centres
+    (degree 3, degree 2) and time, the hardware shells S_d (averaged over the same bulk centres as the total signal)
+    are compared with the mean of the 22-site references of exactly those centres, for the shells d <= D that every
+    patch contains completely (D = min(L, complete depth)). Cancellation C_D = 1 - |sum delta| / sum |delta| for
+    D = 2 (near shells), 3 and the full covered range; the same with 18-site references. Uncertainties from a joint
+    bootstrap over random states (all shells of a state together; echo circuits resampled and the echo fit redone in
+    every replicate, with the echo-fit error added as a common factor drawn from its standard error); a centred bootstrap (residuals of the resample about the full-data value) gives the
+    cancellation and sum |delta| expected from sampling noise alone."""
+    from .analyse_lattice import light_cone, merge_runs
+    from .compare import _echo_at_signal_depth
+    from .shell_analysis import runs_2d
+    n, edges, dist, deg, tau, b1 = _lattice_2d()
+    store = np.load(SHELL_CACHE)
+    meta, pubs = merge_runs(runs_2d())
+    rows, data = {}, {}
+    for m, s, x, spp in pubs:
+        k = m["steps"]
+        if k not in SHELL_STEPS:
+            continue
+        bt = k * tau * b1
+        cs = _bulk_centres(dist, bt)
+        r = rows.setdefault(k, {"steps": k, "bt": bt})
+        if m["kind"] == "echo":
+            r["echo_states"] = (s[:, cs] * x[:, cs]).mean(axis=1).reshape(-1, spp).mean(axis=1)
+        else:
+            L = light_cone(bt)
+            for typ, want in (("d3", 3), ("d2", 2)):
+                cc = [q for q in cs if deg[q] == want]
+                data[(k, typ)] = dict(cc=cc, L=L, smp=np.array([per_state(s, x, dist == d, cc, spp)
+                                                                for d in range(L + 1)]))
+
+    def echo_fit(idx):
+        rr = {k: {} for k in SHELL_STEPS}
+        for k in SHELL_STEPS:
+            e = rows[k]["echo_states"] if idx is None else rows[k]["echo_states"][idx[("e", k)]]
+            rr[k]["echo"], rr[k]["echo_err"] = e.mean(), e.std(ddof=1) / np.sqrt(len(e))
+        _echo_at_signal_depth(rr, list(SHELL_STEPS), "echo")
+        return {k: rr[k]["echo_fit"] for k in SHELL_STEPS}, {k: rr[k]["echo_fit_err"] for k in SHELL_STEPS}
+
+    def ref(cc, size, ki):
+        sh = np.mean([store[f"c{c}_N{size}"][ki] for c in cc], axis=0)
+        comp = min(int(store[f"c{c}_N{size}_complete"][0]) for c in cc)
+        return sh, comp
+
+    def cfrac(dl):
+        return 1 - abs(dl.sum()) / np.abs(dl).sum()
+
+    F0, Fe = echo_fit(None)
+    rng = np.random.default_rng(seed)
+    reps = []
+    for _ in range(boot):
+        idx = {}
+        for k in SHELL_STEPS:
+            idx[("e", k)] = rng.integers(0, len(rows[k]["echo_states"]), len(rows[k]["echo_states"]))
+            ns = data[(k, "d3")]["smp"].shape[1]
+            idx[("s", k)] = rng.integers(0, ns, ns)          # one resample of states for both classes (same circuit)
+        fb = echo_fit(idx)[0]
+        # resampling the echo states reproduces only the sampling part of the echo error; the fit error (scatter
+        # of ln F about the line in depth) is added as a common factor for all shells of a time
+        reps.append((idx, {k: fb[k] * np.exp(rng.normal() * Fe[k] / F0[k]) for k in SHELL_STEPS}))
+    out, summ = [], []
+    for ki, k in enumerate(SHELL_STEPS):
+        bt = round(k * tau * b1, 1)
+        for typ in ("d3", "d2"):
+            dd = data[(k, typ)]
+            cc, L, smp = dd["cc"], dd["L"], dd["smp"]
+            r22, c22 = ref(cc, 22, ki)
+            r18, c18 = ref(cc, 18, ki)
+            D, D18 = min(L, c22), min(L, c18)
+            hw = smp.mean(axis=1) / F0[k]
+            se_s = smp.std(axis=1, ddof=1) / np.sqrt(smp.shape[1]) / F0[k]
+            se_e = np.abs(hw) * Fe[k] / F0[k]
+            dl = hw[:D + 1] - r22[:D + 1]
+            bs = np.array([smp[:, i[("s", k)]].mean(axis=1) / f[k] for i, f in reps])     # (boot, shells)
+            bdl = bs[:, :D + 1] - r22[None, :D + 1]
+            nul = bs[:, :D + 1] - hw[None, :D + 1]                                     # centred: noise only
+            se_b = bdl.std(axis=0, ddof=1)
+            z = dl / se_b
+            rep = [q for q in (49, 38) if q in cc]
+            r26 = None
+            if rep and f"c{rep[0]}_N26" in store.files:
+                r26 = store[f"c{rep[0]}_N26"][ki] - store[f"c{rep[0]}_N22"][ki]
+            for d in range(L + 1):
+                cov = d <= D
+                out.append([typ, bt, d, len(cc), hw[d], se_s[d], se_e[d], se_b[d] if cov else np.nan, r22[d],
+                            r18[d], r22[d] - r18[d] if d <= D18 else np.nan,
+                            r26[d] if (r26 is not None and cov) else np.nan,
+                            dl[d] if cov else np.nan, z[d] if cov else np.nan, int(cov)])
+            row = [typ, bt, len(cc), L, D]
+            for Dm in (2, 3, D):
+                c_obs = cfrac(dl[:Dm + 1])
+                cb = np.array([cfrac(b[:Dm + 1]) for b in bdl])
+                row += [c_obs, *np.percentile(cb, [2.5, 97.5])]
+            tot = dl.sum()
+            sab = np.abs(dl).sum()
+            row += [tot, bdl.sum(axis=1).std(ddof=1), sab, *np.percentile(np.abs(bdl).sum(axis=1), [2.5, 97.5]),
+                    np.percentile(np.abs(nul).sum(axis=1), 95), np.median([cfrac(b) for b in nul]),
+                    cfrac((hw[:D18 + 1] - r18[:D18 + 1])), D18, np.abs(z).max(), int(np.argmax(np.abs(z)))]
+            summ.append(row)
+            print(f"{typ} bt {bt}: {len(cc)} centres, L {L}, D {D} | delta " + " ".join(
+                f"{v:+.3f}({e:.3f})" for v, e in zip(dl, se_b)) + f" | C_2 {row[5]:.2f} [{row[6]:.2f},{row[7]:.2f}]"
+                  f" C_3 {row[8]:.2f} C_D {row[11]:.2f} [{row[12]:.2f},{row[13]:.2f}] | total {tot:+.3f}"
+                  f"({row[15]:.3f}), sum|d| {sab:.3f} (noise-only 95% {row[19]:.3f}) | max|z| {row[-2]:.1f}"
+                  f" at d={row[-1]}", flush=True)
+    _write("shellm", ["centre_type", "bt", "shell", "centres", "hw", "se_sampling", "se_echo", "se_total_boot",
+                      "ref_N22", "ref_N18", "ref_N22_minus_N18", "ref_N26_minus_N22_rep", "delta", "z", "covered"],
+           out)
+    _write("shellm_summary", ["centre_type", "bt", "centres", "L", "D", "C2", "C2_lo", "C2_hi", "C3", "C3_lo",
+                              "C3_hi", "CD", "CD_lo", "CD_hi", "delta_tot", "delta_tot_err", "sum_abs",
+                              "sum_abs_lo", "sum_abs_hi", "sum_abs_noise95", "C_noise_median", "C_N18", "D18",
+                              "max_abs_z", "shell_max_z"], summ)
+
+
 # ---------------------------------------------------------------------------------------------------------------
 def _pair_sum(s, mask, x):
     """Per shot: sum_j sum_k s_j mask[j,k] x_k (a matrix product; same as einsum('rj,jk,rk->r'))."""
@@ -484,6 +703,52 @@ def _fit_dinf(fr, d2):
     """Least-squares fit D^2(f) = D_inf^2 + a/f; returns (D_inf^2, a)."""
     a, icpt = np.polyfit(1 / np.asarray(fr), np.asarray(d2), 1)
     return icpt, a
+
+
+def zneboot(boot=1000, boot_reps=20, seed=20261227):
+    """The bootstrap interval of D_inf^2 (all nine fractions) of `zne`, with `boot` outer resamples. Each outer
+    resample draws random states with replacement, separately for the signal and the echo circuits at every noise
+    level (states of all merged runs are pooled, so run membership is not preserved; the noise levels keep their own
+    states), then repeats the subsampling at every fraction and the fit. Updates boot_lo/hi_Dinf2 in si_zne_dinf.csv
+    and adds the number of outer resamples."""
+    from .tn_baseline import low_priority
+    low_priority()
+    rng = np.random.default_rng(seed)
+    sets = [("results/*_n149_zne6_*.npz", "4-6_b0.5", 18), ("results/*_n149_bt36_*.npz", "6_b0.6", 26)]
+    meth = ["lin12", "linfit", "rich", "rawexp"]
+    ci = {}
+    for pat, ktag, size in sets:
+        prep = _zne_prepare(sorted(glob.glob(pat)), ktag, size)
+        for bt, p in prep.items():
+            full = _zne_estimates(p)
+            ok = [m for m in meth if np.all(np.isfinite(full[m]))]
+            main = [(a, b) for i, a in enumerate(ok) for b in ok[i + 1:] if "rich" not in (a, b)]
+            ns = len(p["sh"][p["keys"][0] + (p["folds"][0],)])
+            bs = []
+            for _ in range(boot):
+                be = {f: rng.integers(0, len(p["echo"][f]), len(p["echo"][f])) for f in p["folds"]}
+                bsig = {f: rng.integers(0, ns, ns) for f in p["folds"]}
+                bd2, _ = _dsq_curve(p, main, rng, boot_reps, be, bsig,
+                                    methods=tuple(sorted({m for pr in main for m in pr})))
+                bc = [np.mean([np.mean(bd2[fr][pr]) if bd2[fr][pr] else np.nan for pr in main]) for fr in FRACS]
+                okb = np.isfinite(bc)
+                bs.append(_fit_dinf(np.array(FRACS)[okb], np.array(bc)[okb])[0])
+            lo, hi = np.percentile(bs, [2.5, 97.5])
+            ci[round(bt, 1)] = (lo, hi)
+            print(f"bt {bt}: D_inf^2 95% interval ({boot} outer resamples) {lo:+.3e} .. {hi:+.3e}; "
+                  f"D_inf {np.sqrt(max(lo, 0)):.4f} .. {np.sqrt(max(hi, 0)):.4f}", flush=True)
+    rows = list(csv.DictReader(open(OUT / "si_zne_dinf.csv", encoding="utf-8")))
+    for r in rows:
+        r["boot_resamples"] = ""
+        k = round(float(r["bt"]), 1)
+        if r["fractions"] == "all nine" and k in ci:
+            r["boot_lo_Dinf2"], r["boot_hi_Dinf2"] = ci[k]
+            r["boot_resamples"] = boot
+    with open(OUT / "si_zne_dinf.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
+        w.writeheader()
+        w.writerows(rows)
+    print("updated results/si_zne_dinf.csv")
 
 
 def zne(boot=100, boot_reps=20, reps=100):
@@ -623,6 +888,43 @@ def fluoride():
         print(f"  {a:.2f} -> {b:.2f}: mean step {gap:+.3f}; column-to-column SD of the step {col:.3f} "
               f"({gap / col:.1f} SD); hardware step {hw[b][0] - hw[a][0]:+.3f}")
     _write("fluoride", ["fraction", "config", "species", "G_bt0.9"], out)
+
+
+def fluoride100(columns=20):
+    """Arrangement variability of whole 100-site F/H columns, with the site-resolved construction of the hardware
+    references: G_F(bt = 0.9) = mean over the F sites j of G_j, each from a 17-site window of that column centred on
+    j (cut at the column ends), for `columns` random columns per composition (fixed F count)."""
+    from . import typicality
+    from .model import B1_FLUORAPATITE as b1, make_species
+    from .tn_baseline import low_priority
+    low_priority()
+    hw = {1.0: -0.020, 0.75: 0.047, 0.5: 0.126, 0.25: 0.279}
+    out, stats = [], {}
+
+    def column(sp):
+        g = []
+        for j in [q for q, c in enumerate(sp) if c == "F"]:
+            lo = min(max(j - 8, 0), len(sp) - 17)
+            g.append(typicality.fid(17, 0.3 / b1, [3], b1, 2, sp[lo:lo + 17], vectors=1, seed=3000 + j,
+                                    site=j - lo, dtype=np.complex64)[0][0])
+        return float(np.mean(g))
+
+    for fr in (1.0, 0.75, 0.5, 0.25):
+        vals = []
+        for c in range(columns if fr < 1 else 1):
+            sp = make_species(100, fr, 9000 + c)
+            vals.append(column(sp))
+            out.append([fr, c, vals[-1]])
+        vals = np.array(vals)
+        stats[fr] = (vals.mean(), vals.std(ddof=1) if len(vals) > 1 else 0.0)
+        print(f"F {fr:4.2f}: column mean {stats[fr][0]:+.4f}, column-to-column SD {stats[fr][1]:.4f}", flush=True)
+    fr = sorted(stats, reverse=True)
+    for a, b in zip(fr, fr[1:]):
+        gap, sd = stats[b][0] - stats[a][0], np.hypot(stats[a][1], stats[b][1])
+        hstep = hw[b] - hw[a]
+        print(f"  {a:.2f} -> {b:.2f}: mean step {gap:+.3f}, SD {sd:.3f} ({gap / sd:.1f} SD); hardware step "
+              f"{hstep:+.3f} ({(hstep - gap) / sd:+.1f} SD from the mean)")
+    _write("fluoride100", ["fraction", "column", "G_F_bt0.9"], out)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -863,9 +1165,10 @@ def compare1d():
                                    np.nan), exp=next((r.get("G_experiment", np.nan) for r in rows if r["steps"] == k)))
         return res
 
-    def stats(label, hw, ref, which="all", upto=None):
+    def stats(label, hw, ref, which="all", upto=None, ref_err=None):
         ks = [k for k in sorted(hw) if upto is None or hw[k]["bt"] <= upto + 1e-9]
-        z = np.array([(hw[k][which][0] - ref[k - 1]) / hw[k][which][1] for k in ks])
+        re = np.zeros(len(ref)) if ref_err is None else np.asarray(ref_err)
+        z = np.array([(hw[k][which][0] - ref[k - 1]) / np.hypot(hw[k][which][1], re[k - 1]) for k in ks])
         dv = np.array([hw[k][which][0] - ref[k - 1] for k in ks])
         r = [label, which, upto or "all", float(np.mean(z ** 2)), float(np.abs(z).max()), float(np.sqrt(np.mean(dv ** 2))),
              float(np.abs(dv).max())]
@@ -894,6 +1197,14 @@ def compare1d():
         if (OUT / "si_chain.csv").exists():       # independent 100-spin reference: 1/n extrapolation of chain averages
             gext = np.array([float(r["G_100_extrap"]) for r in csv.DictReader(open(OUT / "si_chain.csv"))])
             stats(name + " vs 1/n extrapolation", hw, gext)
+            # sensitivity to the reference's own uncertainty: typicality standard error of G_100 (three vectors per
+            # site), and conservatively also the difference between the two 100-spin constructions
+            g = np.array([[store[f"dip_j{j}_v{v}"] for v in range(3)] for j in range(EDGE)])
+            w = np.full(EDGE, 2.0)
+            w[5:] += (100 - 2 * EDGE) / 4
+            se100 = np.sqrt(np.sum((w[:, None] * g.std(axis=1, ddof=1) / np.sqrt(3)) ** 2, axis=0)) / 100
+            stats(name + " incl. reference SE", hw, g100, ref_err=se100)
+            stats(name + " incl. reference SE and construction", hw, g100, ref_err=np.hypot(se100, gext - g100))
     print("F/H columns")
     for path in sorted(glob.glob("results/*_n100_fluoridated*.npz")):
         tag = Path(path).stem.split("_")[-1]
@@ -1033,7 +1344,7 @@ def ring(n=16, vectors=2):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("check", choices=["flipflop", "chain", "refunc", "cone", "shells", "shellerr", "zne", "fluoride",
-                                     "sampling", "env", "refs1d", "compare1d", "ring"])
+                                     "sampling", "env", "refs1d", "compare1d", "ring", "shellrefs", "trotter", "fluoride100", "shellstat", "zneboot"])
     p.add_argument("--seconds", type=int, default=540, help="refs1d: time budget per call")
     a = p.parse_args()
     if a.check == "refs1d":
