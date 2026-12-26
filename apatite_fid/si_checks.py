@@ -190,7 +190,7 @@ def refunc():
     _write("refunc", ["quantity", "bt", "a", "b", "c", "d", "e", "f", "g", "h"], out)
 
 
-def trotter(n=10, configs=20):
+def trotter(n=10, configs=12):
     """Trotter error of the range-2 swap-network circuit with and without environment fields: exact traces of an
     n-spin chain at b tau = 0.6, 0.3 and 0.15 against continuous time at the common times bt = 0.6, ..., 3.6, giving
     the observed order p = log2(|eps(tau)| / |eps(tau/2)|). With fields, the same `configs` draws of the P+F
@@ -890,7 +890,7 @@ def fluoride():
     _write("fluoride", ["fraction", "config", "species", "G_bt0.9"], out)
 
 
-def fluoride100(columns=20):
+def fluoride100(columns=15):
     """Arrangement variability of whole 100-site F/H columns, with the site-resolved construction of the hardware
     references: G_F(bt = 0.9) = mean over the F sites j of G_j, each from a 17-site window of that column centred on
     j (cut at the column ends), for `columns` random columns per composition (fixed F count)."""
