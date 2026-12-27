@@ -100,10 +100,15 @@ def figS3():
                     fmt="D", color=VERM, ms=3, lw=0.9, label="$D_\\infty^2$, 95% interval")
         ax.axhline(0, color="0.8", lw=0.5)
         ax.set_xlim(-0.3, 5.3)
+        top = max(hi, np.max(d2) * 1e4)
+        ax.set_ylim(min(0.0, lo) - 0.06 * top, 1.08 * top)          # the whole interval stays inside the axes
         ax.set_xlabel("$1/f$"); ax.set_title(f"$bt$ = {bt}", fontsize=7.5)
         if bt == 2.0:
             ax.set_ylabel(r"$D^2$ ($10^{-4}$)")
-            ax.legend(fontsize=5.4, loc="upper left", handlelength=1.3, borderaxespad=0.1)
+    # one legend row above the panels, so no entry covers data or the interval at 1/f = 0
+    h, l = axs[0].get_legend_handles_labels()
+    fig.legend(h, l, loc="lower center", bbox_to_anchor=(0.5, 0.98), ncol=5, fontsize=6, frameon=False,
+               handlelength=1.6, columnspacing=1.4)
     save(fig, "figS3_zne")
 
 
