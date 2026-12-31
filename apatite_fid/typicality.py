@@ -95,6 +95,11 @@ def fid(n, tau, steps, b1=B1_FLUORAPATITE, max_range=1, species=None, vectors=2,
                 out.append(_ix_dot(a, b, [spin_at[s] for s in obs]).real)
         return np.array(out)
 
+    if exact_trace and n <= 12:
+        # all basis states at once, as a trailing batch axis: every helper acts on the spin axes only, and the final
+        # vdot sums over the batch, i.e. it takes the trace (identical to the loop below, much faster)
+        psi = np.eye(2 ** n, dtype=complex).reshape((2,) * n + (2 ** n,))
+        return run(psi) / 2 ** n / norm, np.zeros(len(steps))
     if exact_trace:
         total = np.zeros((len(steps), n) if per_site else len(steps))
         for idx in range(2 ** n):

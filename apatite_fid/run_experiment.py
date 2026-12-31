@@ -43,9 +43,10 @@ def parse_args():
     p.add_argument("--b1", type=float, default=B1_FLUORAPATITE)
     p.add_argument("--max-range", type=int, default=1, choices=[1, 2],
                    help="coupling range: 1 = nearest neighbours, 2 = also next-nearest (swap network)")
-    p.add_argument("--environment", default="none", choices=["none", "P", "PF"],
+    p.add_argument("--environment", default="none", choices=["none", "P", "PF", "zero"],
                    help="3D crystal environment as static random fields (environment.py): 31P, and 31P + "
-                        "neighbouring-chain 19F; a new environment configuration is drawn for every random state")
+                        "neighbouring-chain 19F; a new environment configuration is drawn for every random state. "
+                        "zero: the environment circuit with all fields bound to zero (compilation control)")
     p.add_argument("--fluoride-fraction", type=float, default=1.0,
                    help="fraction of F sites; below 1 the column is a random F/H mix (fluoridated hydroxyapatite)")
     p.add_argument("--species-seed", type=int, default=0)
@@ -251,7 +252,11 @@ def main():
         if args.lattice != "chain" or args.fluoride_fraction != 1.0 or any(k not in ("fid", "echo") for k in args.kinds):
             raise SystemExit("--environment needs a pure fluorine chain and --kinds fid echo")
         from .environment import field_matrix
-        env_m = field_matrix(args.n, tuple(args.environment), args.b1)       # (n, environment spins)
+        # "zero": the environment circuit (same field parameters, same compilation) with every field bound to 0,
+        # a control that isolates effects of the different compilation from the physical environment
+        env_m = field_matrix(args.n, ("P", "F") if args.environment == "zero" else tuple(args.environment), args.b1)
+        if args.environment == "zero":
+            env_m = np.zeros_like(env_m)
         env_rng = np.random.default_rng(args.seed + 100003)                   # separate stream: signs unchanged
 
     def values_for(qc, phi):
