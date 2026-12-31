@@ -104,7 +104,7 @@ docs/               pre-registration of the b*t = 3.6 test
 
 ## Citation
 
-The manuscript describing this work is in preparation for submission; its reference will be added here. Until then, please cite the data archive:
+The manuscript describing this work, A. Mukhtar, U. Ali and S. M. Shah, "Solid-state NMR of fluorapatite on superconducting qubits and distance-resolved tests of error mitigation", is being submitted for publication; its reference will be added here. Until then, please cite the data archive:
 
 > A. Mukhtar, Data for "Solid-state NMR of fluorapatite on superconducting qubits and distance-resolved tests of error mitigation", version 3, Zenodo (2026), [doi:10.5281/zenodo.25327391](https://doi.org/10.5281/zenodo.25327391).
 

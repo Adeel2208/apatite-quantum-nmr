@@ -5,8 +5,14 @@ type: software
 authors:
   - family-names: Mukhtar
     given-names: Adeel
-    affiliation: University of Engineering and Technology Lahore
+    affiliation: "Department of Biomedical Engineering, University of Engineering and Technology, Lahore, Pakistan"
     orcid: "https://orcid.org/0009-0000-0568-573X"
+  - family-names: Ali
+    given-names: Usman
+    affiliation: "Department of Computer Science and Engineering, Sejong University, Seoul, South Korea"
+  - family-names: Shah
+    given-names: Sayyed Mudassar
+    affiliation: "School of Civil and Transportation Engineering, Shenzhen University, Shenzhen, China"
 repository-code: "https://github.com/Adeel2208/apatite-quantum-nmr"
 license: MIT
 date-released: "2026-12-07"
@@ -26,7 +32,7 @@ references:
         affiliation: University of Engineering and Technology Lahore
         orcid: "https://orcid.org/0009-0000-0568-573X"
     doi: 10.5281/zenodo.25327391
-    version: "2"
+    version: "3"
     publisher:
       name: Zenodo
     year: 2026
